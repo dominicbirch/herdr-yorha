@@ -32,7 +32,7 @@ import {
 } from "./ui.js";
 import { workBoard, repoList } from "./work.js";
 import { reviews } from "./reviews.js";
-import { defaultFolder, startFolder } from "./local.js";
+import { defaultFolder, duelEnabled, startFolder } from "./local.js";
 import { startup } from "./tasks.js";
 import { Launcher, localTool, openLauncher } from "./launcher.js";
 import { agentBoard } from "./agents.js";
@@ -46,7 +46,11 @@ const pages = {
 };
 const titles = { work: "My work", reviews: "Review queue", agents: "Agent board", repos: "Checkouts" };
 const sources = { work: "LINEAR", reviews: "GITHUB", agents: "HERDR CORE", repos: "LOCAL GIT" };
-const page = () => shared("yorha.page") || "work";
+const visiblePages = Object.entries(pages).filter(([key]) => duelEnabled || !["work", "reviews"].includes(key));
+const page = () => {
+  const selected = shared("yorha.page");
+  return visiblePages.some(([key]) => key === selected) ? selected : visiblePages[0][0];
+};
 const canLaunch = () => spaces().some((s) => s.active && !s.machine && s.folder);
 
 function newSpace(machine = spaces().find((s) => s.active)?.machine) {
@@ -126,7 +130,8 @@ function nav(view) {
         .child(mono("042", t.dim, 10))
         .child(div().w(16)),
     );
-  Object.entries(pages).forEach(([key, label], i) => {
+  visiblePages.forEach(([key, label]) => {
+    const i = Object.keys(pages).indexOf(key);
     strip.child(
       row(7)
         .id("nav-" + key)
@@ -166,7 +171,7 @@ function nav(view) {
       );
     }
   } else {
-    strip.child(button("duel", "+ Duel", () => newSpace("")).tooltip("New local space in " + shared("yorha.defaultFolder")));
+    strip.child(button("duel", duelEnabled ? "+ Duel" : "+ Projects", () => newSpace("")).tooltip("New local space in " + shared("yorha.defaultFolder")));
     strip.child(button("choose", "Open checkout", () => visit("repos")));
   }
   return strip.child(
@@ -201,7 +206,10 @@ export default class YoRHa extends View {
     });
     if (checking()) return;
     if (this.nav) {
-      if (!shared("yorha.defaultFolder")) setShared("yorha.defaultFolder", defaultFolder);
+      if (!shared("yorha.defaultFolder") || !duelEnabled || shared("yorha.personal")) {
+        setShared("yorha.defaultFolder", defaultFolder);
+      }
+      setShared("yorha.personal", !duelEnabled);
       if (startFolder) cx.timer.after(250, () => {
         const command = startup(spaces(), startFolder);
         if (command) run(...command);
@@ -215,8 +223,8 @@ export default class YoRHa extends View {
           else if (key === "browser") localTool("Browser", ["pane"]);
           else if (key === "local" || key === "remote") openLauncher(key);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
-          else if (["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
-          else if (Object.keys(pages).includes(key)) visit(key);
+          else if (duelEnabled && ["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
+          else if (visiblePages.some(([id]) => id === key)) visit(key);
           cx.notify();
         }
       });

@@ -150,7 +150,8 @@ def main():
     elif args.command == "attach":
         attach(args.terminal)
     elif args.command == "cleanup":
-        cleanup(root(), args.list)
+        profile = json.loads((TOOLS / "profile.json").read_text())
+        cleanup(root(), args.list, include_siblings=profile["duel"])
     elif args.command == "pi":
         pi(args.model, args.prompt, args.edit, args.events)
     elif args.command == "show":

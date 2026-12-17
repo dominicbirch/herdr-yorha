@@ -1,6 +1,7 @@
 import { agents, panes, run, spaces, theme } from "herdr";
 import { agentIcon, button, card, col, empty, fill, layer, line, matches, mono, row, scroll, tag, text, visit } from "./ui.js";
 import { openLauncher } from "./launcher.js";
+import { duelEnabled } from "./local.js";
 
 const labels = { blocked: "Needs you", working: "Working", done: "Done", idle: "Idle" };
 const order = Object.keys(labels);
@@ -51,19 +52,19 @@ function shortcuts() {
     .w(306)
     .flex_none()
     .gap(10)
-    .child(mono("DUEL    /    QUICK START", t.accent, 12).py(10))
+    .child(mono("QUICK START", t.accent, 12).py(10))
     .children([
       ["local", "Run locally", "Qwen4, Kimi, Wan or LTX-Video", "Ctrl ⇧ 7"],
       ["review", "Deep review", "Choose a PR and model", "Ctrl ⇧ R"],
       ["watch", "Watch #review-queue", "New Slack requests in Codex", "Ctrl ⇧ Y"],
       ["evidence", "Post-release evidence", "Read-only sweep of released issues"],
       ["statuses", "Reconcile statuses", "Review proposed Linear changes"],
-    ].map(([id, label, hint, key]) =>
+    ].filter(([id]) => duelEnabled || id === "local").map(([id, label, hint, key]) =>
       card("quick-" + id, () => openLauncher(id))
         .child(row().child(text(label, 14).font_medium()).child(fill()).child(mono(key || "↗", t.accent)))
         .child(text(hint, 12.5, t.muted))))
     .child(line())
-    .child(button("choose-issue", "Choose an issue to delegate  →", () => visit("work")))
+    .when(duelEnabled, e => e.child(button("choose-issue", "Choose an issue to delegate  →", () => visit("work"))))
     .child(button("pick-repo", "Browse checkouts  →", () => visit("repos")));
 }
 
@@ -89,7 +90,7 @@ export function agentBoard(view, launch) {
           ["resumeCodex", "Resume Codex"], ["resumeClaude", "Resume Claude"],
         ].map(([id, label]) => button(id, label, (_, cx) => launch(id, view.width, cx)))))
       .when(!active, toolbar => toolbar
-        .child(button("local", "New Duel space", () => run("yorha.duel"), true))
+        .child(button("local", "New local space", () => run("yorha.duel"), true))
         .child(text("Start locally or focus an existing session below.", 13, t.muted))))
     .child(row(22).items_stretch().flex_1().min_h(0)
       .child(col(12).flex_1().min_h(0)
@@ -106,7 +107,7 @@ export function agentBoard(view, launch) {
         .when(!shown.length, e => e.child(empty(
           agents().length ? "No matching sessions" : "No active sessions",
           agents().length ? "Try All or clear the search." : "Start a local task or open a checkout.")))
-        .when(!wide, e => e.child(row().flex_none().h(34).overflow_x_scrollbar()
+        .when(duelEnabled && !wide, e => e.child(row().flex_none().h(34).overflow_x_scrollbar()
           .children([["review", "Deep review"], ["watch", "Watch queue"], ["evidence", "Evidence"], ["statuses", "Statuses"]]
             .map(([id, label]) => button("quick-" + id, label, () => openLauncher(id)))))))
       .when(wide, e => e.child(shortcuts())));

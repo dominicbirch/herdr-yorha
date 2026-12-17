@@ -16,6 +16,7 @@ CLONES = {
     "yorha-picker": "mods/picker",
     "yorha-palette": "frame/palette",
 }
+DUEL_COMMANDS = {"yorha." + action for action in ("work", "reviews", "review", "watch", "evidence", "statuses")}
 
 
 def stage_image(stage, stem, extension, data):
@@ -87,7 +88,24 @@ def stage_layout(home, stage, wallpaper=None):
     (stage / path).write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n")
 
 
-def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, start_folder=None):
+def configure_commands(home, stage, duel):
+    keys = json.loads((home / "keys.json").read_text())
+    shortcuts = keys.setdefault("layout:yorha", {})
+    defaults = json.loads((ROOT / "bindings.json").read_text())
+    for key, command in defaults.items():
+        if duel or command not in DUEL_COMMANDS:
+            shortcuts[key] = command
+        elif shortcuts.get(key) == command:
+            del shortcuts[key]
+    (stage / "keys.json").write_text(json.dumps(keys, indent=2, ensure_ascii=False) + "\n")
+    if not duel:
+        menu = stage / "mods/yorha/mod.json"
+        manifest = json.loads(menu.read_text())
+        manifest["palette"] = [item for item in manifest["palette"] if item["command"] not in DUEL_COMMANDS]
+        menu.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+
+
+def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, start_folder=None, *, duel=True):
     mods = stage / "mods"
     for name, origin in CLONES.items():
         target = mods / name
@@ -110,6 +128,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     (tools / "yorha-local").mkdir()
     shutil.copyfile(ROOT / "tools/SKILL.md", tools / "yorha-local/SKILL.md")
     (tools / "root.json").write_text(json.dumps(str(folder)) + "\n")
+    (tools / "profile.json").write_text(json.dumps({"duel": duel}) + "\n")
     saved_start = home / "yorha-tools/start.json"
     if start_folder is None and saved_start.is_file():
         start_folder = json.loads(saved_start.read_text())
@@ -119,6 +138,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
+        f"export const duelEnabled = {json.dumps(duel)};\n"
         f"export const startFolder = {json.dumps(start_folder)};\n"
         f"export const reviewChannel = {json.dumps(channel)};\n"
         f"export const agentIcons = {json.dumps(icons)};\n"
@@ -126,9 +146,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     stage_layout(home, stage, wallpaper)
     (stage / "themes").mkdir()
     shutil.copyfile(ROOT / "themes/yorha.json", stage / "themes/yorha.json")
-    keys = json.loads((home / "keys.json").read_text())
-    keys.setdefault("layout:yorha", {}).update(json.loads((ROOT / "bindings.json").read_text()))
-    (stage / "keys.json").write_text(json.dumps(keys, indent=2, ensure_ascii=False) + "\n")
+    configure_commands(home, stage, duel)
     for mod in sorted(mods.iterdir()):
         subprocess.run(["herdr-app", "check", mod], check=True)
 
@@ -205,7 +223,9 @@ def tool_links(home, check):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--duel-root", type=Path, required=True)
+    roots = parser.add_mutually_exclusive_group(required=True)
+    roots.add_argument("--project-root", type=Path, help="Personal projects without Duel integrations")
+    roots.add_argument("--duel-root", type=Path, help="Enable the Duel work and review integrations")
     parser.add_argument("--start-folder", type=Path, help="Open this local folder when YoRHa loads")
     parser.add_argument("--channel-id", default="")
     parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
@@ -214,17 +234,22 @@ if __name__ == "__main__":
     parser.add_argument("--link-tools", action="store_true", help="Link the CLI and Codex/Claude skill")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    folder = args.duel_root.resolve(strict=True)
-    start = args.start_folder.expanduser().resolve(strict=True) if args.start_folder else None
+    if args.project_root and args.channel_id:
+        parser.error("--channel-id requires --duel-root.")
+    folder = (args.duel_root or args.project_root).expanduser().resolve()
+    start = args.start_folder.expanduser().resolve() if args.start_folder else None
     if start and not start.is_dir():
         parser.error("Choose an existing starting directory.")
     if not folder.is_dir() or (args.channel_id and not re.fullmatch(r"[CG][A-Z0-9]+", args.channel_id)):
         parser.error("Provide a directory and an optional Slack channel ID.")
-    home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).resolve(strict=True)
+    home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).expanduser().resolve()
+    if not all((home / path).is_dir() for path in CLONES.values()) or not (home / "keys.json").is_file():
+        parser.error("Launch Herdr Desktop once to initialise its profile, then run python3 doctor.py.")
     if args.link_tools:
         tool_links(home, True)
     with tempfile.TemporaryDirectory() as stage:
-        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper, start)
+        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper,
+                start, duel=args.duel_root is not None)
         install(home, Path(stage), args.check)
         if args.link_tools and not args.check:
             tool_links(home, False)

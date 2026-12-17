@@ -2,9 +2,10 @@ import { InputState } from "gpui-base";
 import { agents, appHome, closeOverlay, focused, openOverlay, props, run, spaces, theme } from "herdr";
 import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
 import { actions, choices, destination, watcherName } from "./tasks.js";
-import { reviewChannel } from "./local.js";
+import { duelEnabled, reviewChannel } from "./local.js";
 
 export function openLauncher(action, subject = "") {
+  if (!duelEnabled && !["remote", "local"].includes(action)) return;
   if (action === "remote") {
     const pane = focused();
     if (spaces().some(s => !s.machine && s.id === pane?.space)) subject = pane.terminal || "";

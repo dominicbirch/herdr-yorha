@@ -7,6 +7,10 @@ import sys
 import urllib.request
 
 
+PROFILE = Path(__file__).resolve().parents[2] / "yorha-tools/profile.json"
+DUEL_ENABLED = PROFILE.is_file() and json.loads(PROFILE.read_text())["duel"] is True
+
+
 LINEAR_QUERY = """
 query MyWork($after: String) {
   viewer {
@@ -160,7 +164,10 @@ def review_target(subject):
 
 
 def checkout_paths():
-    for repo in [DUEL, *DUEL.glob("*"), *DUEL.parent.glob("*")]:
+    repos = [DUEL, *DUEL.glob("*")]
+    if DUEL_ENABLED:
+        repos.extend(DUEL.parent.glob("*"))
+    for repo in repos:
         common = repo / ".git"
         if not common.is_dir() or repo.is_symlink():
             continue
@@ -240,9 +247,13 @@ if __name__ == "__main__":
     try:
         folder, action, *args = sys.argv[1:]
         DUEL = Path(folder)
-        TASKS = DUEL.parent / ".codex/worktrees"
-        read = {"linear": my_work, "reviews": reviews, "review-target": review_target,
-                "repos": checkouts, "worktree": worktree}[action]
+        TASKS = (DUEL.parent if DUEL_ENABLED else DUEL) / ".codex/worktrees"
+        actions = {"repos": checkouts, "worktree": worktree}
+        if DUEL_ENABLED:
+            actions.update({"linear": my_work, "reviews": reviews, "review-target": review_target})
+        if action not in actions:
+            raise ValueError("Action unavailable for this profile.")
+        read = actions[action]
         print(json.dumps(read(*([] if action == "linear" else args))))
     except urllib.error.HTTPError as error:
         print(json.dumps({"error": f"Linear returned HTTP {error.code}. Check your access and retry."}))

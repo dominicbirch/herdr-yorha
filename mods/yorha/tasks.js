@@ -145,5 +145,5 @@ export function destination(spaces, folder, { name, argv, task }) {
   const local = spaces.filter(s => !s.machine && s.folder === folder);
   const space = local.find(s => s.active) || local[0];
   if (space) return ["tab.new", { space: space.id, name, folder, argv, task }];
-  return ["space.new", { machine: "", name: "Duel", tab: name, folder, argv, task }];
+  return ["space.new", { machine: "", name: folder.split("/").pop() || "Projects", tab: name, folder, argv, task }];
 }

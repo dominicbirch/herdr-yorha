@@ -1,11 +1,19 @@
 # YoRHa for Herdr Desktop
 
-A personal Linux layout for working across local checkouts, Linear and GitHub. Open the **YoRHa** layout in Herdr Desktop. The new task shortcuts start interactive sessions in the local Duel folder, even when a remote space is selected. Normal tabs still inherit the selected checkout.
+A Linux layout for Herdr Desktop. Start with **[the V2 setup guide](HERDR_SETUP_CONTEXT.md)** for a first install, including prerequisites, a worked example, checks and recovery. Agent instructions live in [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md).
+
+**New to the repo?** Give your agent this request.
+
+> Read the setup capsule, check this machine and install the personal profile for my projects. Set up the browser, skip model downloads and remote access, then show me what works.
+
+Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for personal projects. This profile starts on Agents with local checkouts and terminals, excludes the team boards and does not query Linear or GitHub for them. The separate `--duel-root` profile enables the organisation’s work and review tools. Task launchers in that profile target the local work folder. Normal tabs inherit the selected checkout.
+
+[Setup verification](SETUP_VERIFICATION.md) records the tested versions, the cold-reader results and which features still require a live check.
 
 | Key | Destination |
 | --- | --- |
-| Ctrl+Shift+1 | My work |
-| Ctrl+Shift+2 | Reviews |
+| Ctrl+Shift+1 | My work (Duel) |
+| Ctrl+Shift+2 | Reviews (Duel) |
 | Ctrl+Shift+3 | Agents |
 | Ctrl+Shift+4 | Checkouts |
 | Ctrl+Shift+5 | Terminals |
@@ -13,8 +21,8 @@ A personal Linux layout for working across local checkouts, Linear and GitHub. O
 | Ctrl+Shift+7 | Local chat, Pi coding sessions and video jobs |
 | Ctrl+Shift+8 | Worktree cleanup preview |
 | Ctrl+Shift+9 | Remote access from a phone |
-| Ctrl+Shift+R | Deep review by link or number |
-| Ctrl+Shift+Y | Watch #review-queue |
+| Ctrl+Shift+R | Deep review by link or number (Duel) |
+| Ctrl+Shift+Y | Watch #review-queue (Duel) |
 | Ctrl+Shift+P | Command palette |
 | Ctrl+Shift+K | Space and session picker |
 
@@ -80,7 +88,7 @@ The local BGE embedding model runs on CPU. PostgreSQL uses a dedicated Docker vo
 
 ### Worktree cleanup
 
-**Checkouts → Clean up…** runs the scan in a local terminal. `yorha cleanup --list` is always read-only. Discovery uses Git registrations of repos directly under the configured root and its parent, including Claude, Codex and other agents’ worktrees. Eligibility requires a clean linked checkout with a HEAD reachable from the locally recorded origin default branch. The scan does not fetch. Squash merges may stay protected.
+**Checkouts → Clean up…** runs the scan in a local terminal. `yorha cleanup --list` is always read-only. Discovery uses Git registrations of the configured root and its direct children. The Duel profile also scans sibling repositories. Linked worktrees can live elsewhere. Eligibility requires a clean linked checkout with a HEAD reachable from the locally recorded origin default branch. The scan does not fetch. Squash merges may stay protected.
 
 The scan checks locks, local operations, recent activity, reflogs, ignored and untracked files, hidden index entries, Herdr folders, terminal locations and visible local process paths. Some process paths are private. Check for open editors and inactive sessions yourself. Choose individual numbers and type `REMOVE` to confirm. Each checkout is rechecked before normal Git removal. Branches stay intact. No force, pruning or blanket deletion.
 
@@ -88,19 +96,28 @@ The scan checks locks, local operations, recent activity, reflogs, ignored and u
 
 ### Another Linux machine
 
-Clone the private source with `gh repo clone dominicbirch/herdr-yorha`. Follow the prerequisites below and launch Herdr Desktop once. Use its own paths on each machine. For a browser-only setup on x86-64 Linux, run the following in the checkout after replacing both example paths.
+Use an authorised source copy or clone with `gh repo clone dominicbirch/herdr-yorha`. Follow the desktop prerequisites below and launch Herdr Desktop once. Use paths local to that machine. For a personal install with the browser on x86-64 Linux, run the following in Bash from the checkout after choosing both directories.
 
-```sh
+```bash
+mkdir -p ~/Projects/.codex/worktrees ~/Welcome
+python3 -B doctor.py --project-root ~/Projects
 bash local-runtime.sh --browser-only
-python3 install.py --duel-root ~/code/Duel --start-folder ~/projects --link-tools --check
-python3 install.py --duel-root ~/code/Duel --start-folder ~/projects --link-tools
+args=(--project-root ~/Projects --start-folder ~/Welcome --link-tools)
+python3 install.py "${args[@]}" --check
+python3 install.py "${args[@]}"
+python3 install.py "${args[@]}" --check
+python3 -B doctor.py --project-root ~/Projects --require links browser worktrees
 ```
 
-Choose YoRHa in Herdr Desktop. The optional start folder is local to this installation and is reused on updates. Loading the navigation mod, including a hot reload, selects a matching local space or opens one there. The Duel root still drives the work boards and cleanup. To revert, remove only `yorha-tools/start.json` from the desktop profile and rerun the installer without the start flag. Use separate agent sign-ins and plugin installs on the laptop. Wallpaper, icons, browser profiles, weights, video studio, saved sessions and pgvector data do not travel with this repo. The browser-only installer skips the models, Pi and database.
+Choose YoRHa in Herdr Desktop. The optional start folder is local to this installation and is reused on updates. Loading the navigation mod, including a hot reload, selects a matching local space or opens one there. The selected root still drives discovery and cleanup. To revert, remove only `yorha-tools/start.json` from the desktop profile and rerun the installer without the start flag. Use separate agent sign-ins and plugin installs on the laptop. Wallpaper, icons, browser profiles, weights, video studio, saved sessions and pgvector data do not travel with this repo. The browser-only installer skips the models, Pi and database.
 
 ### Desktop prerequisites
 
-Tested with Herdr Desktop 0.1.21. Launch Herdr Desktop once to populate its stock files. Install Python 3.10+, GNU patch, Fish, Git, authenticated GitHub CLI, Codex and Claude Code. Enable deep-review in both CLIs, Slack in Codex and Linear in both. The My work board reads `LINEAR_API_KEY` from the environment or Fish. Keep credentials outside this checkout.
+Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
+
+### Duel work profile
+
+Use this profile only for an authorised work installation. Install Fish, xdg-utils, authenticated GitHub CLI, Codex and Claude Code. Enable deep-review in both clients, Slack in Codex and Linear in both. The My work board reads `LINEAR_API_KEY` from the environment or Fish. Keep credentials outside this checkout.
 
 ```sh
 python3 install.py --duel-root /path/to/code/Duel --check
@@ -124,11 +141,11 @@ For the local runtime use x86-64 Linux, a compatible NVIDIA driver for CUDA 12.8
 ```sh
 bash local-runtime.sh
 docker pull pgvector/pgvector:pg17
-python3 install.py --duel-root /path/to/code/Duel --link-tools
+python3 -B doctor.py --project-root ~/Projects --require browser links models pi memory
 ~/.local/bin/yorha memory setup
 ```
 
-Include the same channel flag as other installs. The runtime lives under `~/.local/share/herdr-yorha`. Video weights and the studio remain separate. The optional `--link-tools` flag links `yorha` and, when absent, `terminal-browser` in `~/.local/bin`. It links the skill directory in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only links created by this installer to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
+Run the desktop installer first with `--link-tools`. Use your actual profile flag and directory in the doctor command. On Duel updates repeat the channel flag if pinned. The runtime lives under `~/.local/share/herdr-yorha`. Video weights and the studio remain separate. The optional `--link-tools` flag links `yorha` and, when absent, `terminal-browser` in `~/.local/bin`. It links the skill directory in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only links created by this installer to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
 
 ## Check locally
 
@@ -139,4 +156,4 @@ herdr-app check ~/.config/herdr-app/mods/yorha
 herdr-app status
 ```
 
-Use Node 22.12+ for tests. After installing, check the populated board and open the pickers in the live app. Herdr's static check only covers the initial render. Cancelling a picker should leave the current tab untouched.
+Use Python 3.11+ and Node 22.12+ for tests. After installing, check the populated board and open the pickers in the live app. Herdr's static check only covers the initial render. Cancelling a picker should leave the current tab untouched.

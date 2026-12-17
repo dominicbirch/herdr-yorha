@@ -1,6 +1,6 @@
 ---
 name: yorha-local
-description: Use inside Herdr Desktop when Dominic wants an in-pane browser, an interactive chart or HTML visual, a local model task, local project memory, or a Wan or LTX clip. Also use on explicit requests for YoRHa local tools.
+description: Use inside Herdr Desktop for an in-pane browser, an interactive chart or HTML visual, a local model task, local project memory, or a Wan or LTX clip. Also use on explicit requests for YoRHa local tools.
 ---
 
 Use `~/.local/bin/yorha` in Herdr Desktop. Use normal host permissions for browser commands, which need the desktop socket and browser profile. Respect the user's current scope and permissions.

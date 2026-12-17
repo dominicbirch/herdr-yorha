@@ -123,11 +123,14 @@ def remove(tree):
         raise ValueError("Could not verify removal.")
 
 
-def scan(root):
+def scan(root, include_siblings=True):
     paths = active_paths()
     candidates = []
     skipped = Counter()
-    for repo in sorted({root, *root.iterdir(), *root.parent.iterdir()}):
+    repos = {root, *root.iterdir()}
+    if include_siblings:
+        repos.update(root.parent.iterdir())
+    for repo in sorted(repos):
         if not (repo / ".git/worktrees").is_dir() or repo.is_symlink():
             continue
         try:
@@ -148,9 +151,9 @@ def scan(root):
     return candidates, skipped
 
 
-def cleanup(root, preview_only):
+def cleanup(root, preview_only, include_siblings=True):
     print("YoRHa  /  Checking local worktrees and live sessions…", flush=True)
-    candidates, skipped = scan(root)
+    candidates, skipped = scan(root, include_siblings)
     for label, count in skipped.most_common():
         print(f"  {count:>4}  kept · {label}")
     print(f"\n{len(candidates)} eligible · clean, older than 24h, merged into local origin default")
