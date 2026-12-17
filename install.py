@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,24 +18,29 @@ CLONES = {
 }
 
 
-def stage_codex_icon(home, stage, source):
+def stage_agent_icons(home, stage, *, codex=None, claude=None):
     config = home / "programs.json"
     settings = json.loads(config.read_text()) if config.exists() else {}
-    codex = settings.setdefault("programs", {}).setdefault("codex", {})
-    if source is None:
-        return codex.get("icon") or "icons/codex.svg"
-    data = source.read_bytes()
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ValueError("Provide the Codex desktop icon as a PNG.")
-    path = "my-icons/yorha-codex.png"
-    (stage / path).parent.mkdir(exist_ok=True)
-    (stage / path).write_bytes(data)
-    codex.update(icon=path, tint=False)
-    (stage / "programs.json").write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
-    return path
+    programs = settings.setdefault("programs", {})
+    paths = {}
+    for key, source in (("codex", codex), ("claude", claude)):
+        if source is None:
+            paths[key] = programs.get(key, {}).get("icon") or f"icons/{key}.svg"
+            continue
+        data = source.read_bytes()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError(f"Provide the {key} desktop icon as a PNG.")
+        digest = hashlib.sha256(data).hexdigest()[:12]
+        paths[key] = f"my-icons/yorha-{key}-{digest}.png"
+        (stage / "my-icons").mkdir(exist_ok=True)
+        (stage / paths[key]).write_bytes(data)
+        programs.setdefault(key, {}).update(icon=paths[key], tint=False)
+    if codex or claude:
+        (stage / "programs.json").write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    return paths
 
 
-def prepare(home, stage, folder, channel, codex_icon):
+def prepare(home, stage, folder, channel, codex_icon, claude_icon):
     mods = stage / "mods"
     for name, origin in CLONES.items():
         target = mods / name
@@ -49,11 +55,11 @@ def prepare(home, stage, folder, channel, codex_icon):
     for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js",
                  "ui.js", "mark.svg", "source.py", "mod.json"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
-    icon = stage_codex_icon(home, stage, codex_icon)
+    icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
         f"export const reviewChannel = {json.dumps(channel)};\n"
-        f"export const codexIcon = {json.dumps(icon)};\n"
+        f"export const agentIcons = {json.dumps(icons)};\n"
     )
     for directory in ("layouts", "themes"):
         (stage / directory).mkdir()
@@ -109,7 +115,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--duel-root", type=Path, required=True)
     parser.add_argument("--channel-id", default="")
-    parser.add_argument("--codex-icon", type=Path, help="Local Codex desktop PNG for Herdr and YoRHa")
+    parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
+    parser.add_argument("--claude-icon", type=Path, help="Local Claude desktop PNG for Claude Code")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     folder = args.duel_root.resolve(strict=True)
@@ -117,5 +124,5 @@ if __name__ == "__main__":
         parser.error("Provide a directory and an optional Slack channel ID.")
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).resolve(strict=True)
     with tempfile.TemporaryDirectory() as stage:
-        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon)
+        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon)
         install(home, Path(stage), args.check)

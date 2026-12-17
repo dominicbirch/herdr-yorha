@@ -1,7 +1,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
 import { exec, run, spaces, theme, shared, setShared, appHome, notify } from "herdr";
-import { codexIcon, defaultFolder } from "./local.js";
+import { agentIcons, defaultFolder } from "./local.js";
 
 export const row = (gap = 8) => h_flex().items_center().gap(gap);
 export const col = (gap = 8) => v_flex().gap(gap).min_w(0);
@@ -12,7 +12,7 @@ export const mono = (s, color = theme().dim, size = 11) => text(s, size, color).
 export const line = () => div().h(1).flex_none().bg(theme().border);
 export const glyph = (path, color, size = 16) => svg(path).size(size).flex_none().text_color(color);
 export const agentIcon = (key, size = 18) =>
-  image(key === "codex" ? codexIcon : "icons/" + key + ".svg").size(size).flex_none();
+  image(agentIcons[key] || "icons/" + key + ".svg").size(size).flex_none();
 export const scroll = (id) => col().id(id).flex_1().min_h(0).overflow_y_scrollbar();
 export const tag = (s, color = theme().muted) =>
   text(s, 11, color)

@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from install import install, stage_codex_icon
+from install import install, stage_agent_icons
 
 
 class InstallTest(unittest.TestCase):
@@ -53,18 +53,39 @@ class InstallTest(unittest.TestCase):
         (self.home / "programs.json").write_text(json.dumps(programs))
         icon = self.home / "desktop.png"
         icon.write_bytes(b"\x89PNG\r\n\x1a\nexample")
-        path = stage_codex_icon(self.home, self.stage, icon)
+        path = stage_agent_icons(self.home, self.stage, codex=icon)["codex"]
         self.apply()
         self.assertEqual((self.home / path).read_bytes(), icon.read_bytes())
         programs["programs"]["codex"].update(icon=path, tint=False)
         self.assertEqual(json.loads((self.home / "programs.json").read_text()), programs)
-        self.assertEqual(stage_codex_icon(self.home, self.stage, None), path)
+        self.assertEqual(stage_agent_icons(self.home, self.stage)["codex"], path)
 
     def test_stock_install_without_artwork(self):
-        self.assertEqual(stage_codex_icon(self.home, self.stage, None), "icons/codex.svg")
+        self.assertEqual(stage_agent_icons(self.home, self.stage)["codex"], "icons/codex.svg")
         self.assertFalse((self.stage / "programs.json").exists())
+
+    def test_changed_artwork_gets_a_new_path_for_herdr_image_cache(self):
+        icon = self.home / "desktop.png"
+        icon.write_bytes(b"\x89PNG\r\n\x1a\nfirst")
+        original = stage_agent_icons(self.home, self.stage, codex=icon)["codex"]
+        self.assertEqual(stage_agent_icons(self.home, self.stage, codex=icon)["codex"], original)
+        icon.write_bytes(b"\x89PNG\r\n\x1a\nsecond")
+        self.assertNotEqual(stage_agent_icons(self.home, self.stage, codex=icon)["codex"], original)
+
+    def test_both_desktop_icons_share_one_program_config(self):
+        codex = self.home / "chatgpt.png"
+        claude = self.home / "claude-desktop.png"
+        codex.write_bytes(b"\x89PNG\r\n\x1a\nopenai")
+        claude.write_bytes(b"\x89PNG\r\n\x1a\nanthropic")
+        paths = stage_agent_icons(self.home, self.stage, codex=codex, claude=claude)
+        self.apply()
+        programs = json.loads((self.home / "programs.json").read_text())["programs"]
+        for key, source in (("codex", codex), ("claude", claude)):
+            self.assertEqual(programs[key], {"icon": paths[key], "tint": False})
+            self.assertEqual((self.home / paths[key]).read_bytes(), source.read_bytes())
+        self.assertEqual(stage_agent_icons(self.home, self.stage), paths)
 
     def test_reject_non_png(self):
         with self.assertRaises(ValueError):
-            stage_codex_icon(self.home, self.stage, self.home / "keys.json")
+            stage_agent_icons(self.home, self.stage, claude=self.home / "keys.json")
         self.assertFalse((self.stage / "programs.json").exists())

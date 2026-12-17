@@ -48,7 +48,7 @@ Pass `--channel-id` with the Slack channel ID to pin the watcher to that channel
 
 The installer builds the five navigation mods from Herdr's local copies and `navigation.patch`, checks all six mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
 
-To use OpenAI’s blue Codex cloud across tabs, the sidebar and the board, pass `--codex-icon /path/to/codex-app-ga-logo.png` once. The OpenAI editor extension bundles it as `webview/assets/codex-app-ga-logo.*.png`. The installer copies that PNG into Herdr’s personal icon folder and sets the Codex icon in `programs.json`. Later installs reuse the configured icon.
+To match the desktop launchers, add `--codex-icon /usr/share/pixmaps/chatgpt.png --claude-icon /usr/share/pixmaps/claude-desktop.png` to the install command. This gives Codex the OpenAI knot on white and Claude Code the white starburst on orange. Either flag works independently. The installer copies the PNGs to Herdr’s personal icon folder under content-specific filenames so Herdr refreshes cached images. Later installs reuse the configured icons.
 
 The local artwork, machine-specific `local.js`, desktop state, generated SDK declarations, sessions and credentials stay outside version control.
 
