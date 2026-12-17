@@ -1,0 +1,277 @@
+--- a/yorha-side/main.js
++++ b/yorha-side/main.js
+@@ -31,5 +31,5 @@
+     return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
+       .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
+-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
++      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "yorha-palette" }))
+       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
+       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
+@@ -72,5 +72,5 @@
+     const machine = spaces().find(s => s.active)?.machine ?? null;
+     const label = machine ?? "This computer";
+-    const openMachines = () => openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320,
++    const openMachines = () => openOverlay({ mod: "yorha-side", kind: "popup", width: 220, height: 320,
+       props: { menu: "machines" } });
+     const { app, mode } = updates();
+@@ -118,5 +118,5 @@
+       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+         .when(narrow, el => el.justify_center().px(0))
+-        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
++        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("yorha.newspace"))))
+       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
+         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+--- a/yorha-side/menus.js
++++ b/yorha-side/menus.js
+@@ -101,5 +101,6 @@
+           close();
+           if (space) run("space.select", { id: space.id });
+-          else run("space.new", { machine: name ?? "" });
++          else if (name) run("space.new", { machine: name });
++          else run("yorha.duel");
+         },
+       })),
+--- a/yorha-side/mod.json
++++ b/yorha-side/mod.json
+@@ -1 +1,7 @@
+-{ "place": "none" }
++{
++  "place": "none",
++  "cloned_from": {
++    "name": "sheet-side",
++    "version": "0.1.21"
++  }
++}
+--- a/yorha-side/spaces.js
++++ b/yorha-side/spaces.js
+@@ -7,4 +7,9 @@
+ import { v_flex, h_flex } from "gpui-base";
+ import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
++
++function openNewSpace(machine) {
++  if (machine) run("space.new", { machine });
++  else run("yorha.duel");
++}
+
+ // Where a space is now: its first terminal's live folder, else where it was made.
+@@ -351,5 +356,5 @@
+
+   menu(w) {
+-    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
++    openOverlay({ mod: "yorha-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+   }
+
+@@ -467,10 +472,10 @@
+               .child(repair?.busy ? "Connecting…" : "Connect"))))
+           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
++            .on_click((_e, cx) => { cx.stop_propagation(); openNewSpace(m); }).child("+")))
+           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
+           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
+         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+-        .on_click(() => run("space.new", { machine: m ?? "" }))
++        .on_click(() => openNewSpace(m))
+         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
+--- a/yorha-tabs/main.js
++++ b/yorha-tabs/main.js
+@@ -269,5 +269,5 @@
+     const sheetInk = sheetColor && inkOn(sheetColor);
+     const closeInk = sheetColor && mix(sheetColor, sheetInk, 0.78);
+-    const foot = side => svg(`mods/sheet-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
++    const foot = side => svg(`mods/yorha-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
+     const item = (c, i) => {
+       const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
+@@ -326,5 +326,5 @@
+         .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
+         .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
+-        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "sheet-tabs", kind: "popup", width: 220,
++        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "yorha-tabs", kind: "popup", width: 220,
+           height: Math.min(310, hidden.length * 31 + 10), props: { hidden } }))
+         .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`));
+@@ -367,5 +367,5 @@
+       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
+       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
+-        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
++        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "yorha-new-menu", kind: "popup", width: 250, height: 512 }))))
+       .child(div().flex_1())
+       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
+--- a/yorha-tabs/mod.json
++++ b/yorha-tabs/mod.json
+@@ -1 +1,8 @@
+-{ "place": "none", "title": "Sheet tabs" }
++{
++  "place": "none",
++  "title": "Sheet tabs",
++  "cloned_from": {
++    "name": "sheet-tabs",
++    "version": "0.1.21"
++  }
++}
+--- a/yorha-picker/main.js
++++ b/yorha-picker/main.js
+@@ -7,5 +7,5 @@
+ import { View, div, svg } from "gpui-kit";
+ import { v_flex, h_flex, InputState, Input } from "gpui-base";
+-import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
++import { checking, agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
+
+ const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+@@ -54,5 +54,5 @@
+     this.input.on("submit", (_e, cx) => this.go(this.rows().filter(r => r.kind !== "head")[this.at], cx));
+     this.input.focus();
+-    cx.timer.after(600, () => this.input.focus());
++    if (!checking()) cx.timer.after(600, () => this.input.focus());
+     this.at = null;
+     this.scroll = 0;
+@@ -60,4 +60,5 @@
+     this.machines = [];
+     this.handle = cx.focus_handle();
++    if (checking()) return;
+     cx.spawn(async (cx) => {
+       try {
+@@ -122,6 +123,9 @@
+     this.close();
+     if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
+-    else if (r.kind === "new") run("tab.new");
+-    else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
++    else if (r.kind === "new") run("yorha.newtab");
++    else if (r.kind === "space") {
++      if (r.machine) run("space.new", { machine: r.machine });
++      else run("yorha.duel");
++    }
+   }
+
+--- a/yorha-picker/mod.json
++++ b/yorha-picker/mod.json
+@@ -1 +1,15 @@
+-{ "place": "none", "title": "Picker", "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.8 } }
++{
++  "place": "none",
++  "title": "Picker",
++  "overlay": {
++    "kind": "popup",
++    "at": "top",
++    "offset": 40,
++    "width": 640,
++    "height": 0.8
++  },
++  "cloned_from": {
++    "name": "picker",
++    "version": "0.1.21"
++  }
++}
+--- a/yorha-new-menu/main.js
++++ b/yorha-new-menu/main.js
+@@ -1,5 +1,5 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex, v_flex } from "gpui-base";
+-import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
++import { checking, theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
+
+ // The last agents each machine reported, shown at once while knownAgents() checks again.
+@@ -65,4 +65,5 @@
+     this.handle = cx.focus_handle();
+     this.handle.focus();
++    if (checking()) return;
+     cx.spawn(async cx => {
+       try {
+@@ -84,5 +85,7 @@
+     const t = theme();
+     const space = spaces().find(s => s.active);
+-    const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
++    const startAgent = agent => space
++      ? run("tab.new", { space: space.id, argv: agent.run })
++      : run("space.new", { machine: "", folder: shared("yorha.defaultFolder"), argv: agent.run });
+     const installed = this.agents.filter(a => a.installed);
+     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
+@@ -96,5 +99,5 @@
+         startAgent(agent);
+       })
+-      .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
++      .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("yorha.newtab"), shortcut("tab.new")))
+       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
+       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
+@@ -103,5 +106,5 @@
+         .when(this.failed || this.agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not check installed agents" : "Checking installed agents…"))))
+       .child(div().h(1).mx(4).my(5).bg(t.border))
+-      .child(this.row("space", div().w(14).child("+"), "New space", () => run("space.new"), shortcut("space.new")))
++      .child(this.row("space", div().w(14).child("+"), "New space", () => run("yorha.newspace"), shortcut("space.new")))
+       .child(this.row("worktree", svg("mods/workspace-chrome/branch.svg").size(14), "New worktree…", () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "new" } }), "", Boolean(space)))
+       .child(this.row("worktree-open", svg("mods/workspace-chrome/branch.svg").size(14), "Open worktree\u2026", () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "open" } }), "", Boolean(space)));
+--- a/yorha-new-menu/mod.json
++++ b/yorha-new-menu/mod.json
+@@ -1 +1,7 @@
+-{ "place": "none" }
++{
++  "place": "none",
++  "cloned_from": {
++    "name": "new-menu",
++    "version": "0.1.21"
++  }
++}
+--- a/yorha-palette/main.js
++++ b/yorha-palette/main.js
+@@ -5,10 +5,9 @@
+ // a name ask for it. Mods add entries of their own with `palette` in their
+ // mod.json. Enter runs, ↑/↓ move, Esc closes.
+-// The app's own mod: rewritten from the binary on every start.
+
+ import { View, div, svg } from "gpui-kit";
+ import { v_flex, h_flex, InputState, Input } from "gpui-base";
+ import { exists, readdir, readFile } from "fs/promises";
+-import { appHome, commands, layouts, keys, run, theme, themes, settings, props, closeOverlay, openOverlay, shared, window as win } from "herdr";
++import { checking, appHome, commands, layouts, keys, run, theme, themes, settings, props, closeOverlay, openOverlay, shared, window as win } from "herdr";
+
+ // The list keeps one height while you move: rows and group titles have fixed
+@@ -36,5 +35,5 @@
+   ...["left", "right", "up", "down"].map((d) => ["pane.go", { direction: d }, "Pane", `Focus pane ${d}`, "move go"]),
+   ...["left", "right", "up", "down"].map((d) => ["pane.swap", { direction: d }, "Pane", `Swap pane ${d}`, "move"]),
+-  ["space.new", {}, "Space", "New space", "workspace"],
++  ["space.new", {}, "Space", "New space", "workspace duel"],
+   ["space.rename", {}, "Space", "Rename space", "workspace"],
+   ["space.close", {}, "Space", "Close space", "workspace kill"],
+@@ -282,5 +281,5 @@
+     this.input.on("submit", () => this.go(this.rows()[this.at]?.e));
+     this.input.focus();
+-    cx.timer.after(600, () => this.input.focus());
++    if (!checking()) cx.timer.after(600, () => this.input.focus());
+     this.at = 0;
+     // How far the list is scrolled, px.
+@@ -289,4 +288,5 @@
+     this.handle = cx.focus_handle();
+     this.mods = [];
++    if (checking()) return;
+     cx.spawn(async (cx) => {
+       const mods = await modPalettes(appHome());
+@@ -306,4 +306,7 @@
+     localStorage.setItem("recent", JSON.stringify(this.recent));
+     this.close();
++    if (e.name === "space.new" && !Object.keys(e.args).length) return run("yorha.newspace");
++    if (e.name === "tab.new" && !Object.keys(e.args).length) return run("yorha.newtab");
++    if (e.name === "mod.open" && e.args.name === "picker") return run("mod.open", { name: "yorha-picker" });
+     if (e.name === "mod.clone" && !e.args.name) {
+       openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: {
+@@ -447,5 +450,5 @@
+           .border_color(t.accent)
+           .bg(t.background)
+-          .child(svg(win()?.platform === "macos" ? "frame/palette/command.svg" : "mods/workspace-chrome/search.svg").size(16).text_color(t.dim))
++          .child(svg(win()?.platform === "macos" ? "mods/yorha-palette/command.svg" : "mods/workspace-chrome/search.svg").size(16).text_color(t.dim))
+           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground))
+           .child(div().text_size(11).text_color(t.dim).child("Esc")),
+--- a/yorha-palette/mod.json
++++ b/yorha-palette/mod.json
+@@ -1 +1,11 @@
+-{ "place": "none", "title": "Command palette" }
++{
++  "place": "none",
++  "title": "YoRHa command palette",
++  "overlay": {
++    "kind": "popup",
++    "at": "top",
++    "offset": 60,
++    "width": 620,
++    "height": 410
++  }
++}

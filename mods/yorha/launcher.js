@@ -1,0 +1,125 @@
+import { InputState } from "gpui-base";
+import { agents, closeOverlay, openOverlay, props, run, spaces, theme } from "herdr";
+import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
+import { actions, choices, destination, watcherName } from "./tasks.js";
+import { reviewChannel } from "./local.js";
+
+export function openLauncher(action, subject = "") {
+  openOverlay({ mod: "yorha", kind: "dialog", width: 560, props: { part: "launcher", action, subject } });
+}
+
+function activeWatcher() {
+  const local = new Set(spaces().filter(s => !s.machine).map(s => s.id));
+  return agents().find(a => local.has(a.space) && a.tab_name === watcherName && a.app === "codex");
+}
+
+export class Launcher {
+  constructor(cx) {
+    const { action, subject } = props();
+    this.action = action;
+    this.subject = subject;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    if (action === "review") {
+      this.input = InputState.new({ value: subject, placeholder: "GitHub PR URL, repo#123 or mono number" });
+      this.input.on("submit", (_, cx) => this.lookup(cx));
+      this.input.on("focus", () => { this.inputFocused = true; });
+      this.input.on("blur", () => { this.inputFocused = false; });
+      this.input.on("change", (_, cx) => {
+        this.target = null;
+        this.error = "";
+        cx.notify();
+      });
+      if (subject) this.lookup(cx);
+      else this.input.focus();
+    }
+  }
+
+  lookup(cx) {
+    if (this.busy) return;
+    const value = this.input.value().trim();
+    this.error = "";
+    this.target = null;
+    this.busy = true;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const target = await load("review-target", value);
+        if (value === this.input.value().trim()) {
+          this.checkedValue = value;
+          this.target = target;
+          this.handle.focus();
+        }
+      } catch (err) {
+        if (value === this.input.value().trim()) this.error = err.message;
+      }
+      this.busy = false;
+      cx.notify();
+    });
+  }
+
+  start(choice, reviewedTarget) {
+    if (this.started) return;
+    if (this.input && (!this.target || this.target !== reviewedTarget || this.input.value().trim() !== this.checkedValue)) return;
+    const watcher = this.action === "watch" && activeWatcher();
+    if (!watcher && !choice.task) return;
+    this.started = true;
+    closeOverlay(props().overlay);
+    visit("terminal");
+    if (watcher) run("agent.focus", { terminal: watcher.address });
+    else run(...destination(spaces(), duelFolder(), choice));
+  }
+
+  render() {
+    const t = theme(), pr = this.target;
+    const [title, summary] = actions[this.action];
+    const watcher = this.action === "watch" && activeWatcher();
+    const rows = watcher
+      ? [{ label: "Focus watcher", detail: watcher.space_name, argv: ["codex"] }]
+      : this.input && !pr ? [] : choices(this.action, pr || this.subject, reviewChannel);
+    const cancel = () => closeOverlay(props().overlay);
+    return col(13)
+      .id("session-launcher")
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt || e.modifiers.shift) return;
+        if (e.key === "escape") cancel();
+        else if (rows.length && /^[1-4]$/.test(e.key) && rows[e.key - 1] && !this.inputFocused)
+          this.start(rows[e.key - 1], pr);
+        else return;
+        cx.stop_propagation();
+      })
+      .w_full()
+      .p(20)
+      .bg(t.popover)
+      .child(row().child(mono("LOCAL SESSION", t.accent)).child(fill()).child(button("cancel", "Esc  ·  Cancel", cancel)))
+      .child(text(title + (this.action === "delegate" ? "   /   " + this.subject : ""), 20).font_semibold())
+      .child(text(watcher ? "A Codex watcher is already open." : summary, 13, t.muted).line_height("19px"))
+      .when(!!this.input, e => e.child(row()
+        .child(field(this.input, 385))
+        .child(button("load-pr", this.busy ? "Checking…" : "Check PR", (_, cx) => this.lookup(cx)))))
+      .when(!!this.error, e => e.child(text(this.error, 13, t.blocked)))
+      .when(!!pr, e => e.child(mono(pr.url.slice("https://github.com/".length), t.muted).truncate()).child(row()
+        .child(tag(pr.mode.toUpperCase(), pr.mode === "approve" ? t.done : t.ansi6))
+        .child(text("@" + pr.viewer + " reviewing @" + pr.author, 12.5, t.muted).truncate().flex_1())
+        .when(!!pr.hint, r => r.child(mono("Branch hint · " + pr.hint, t.accent)))))
+      .children(rows.map((choice, i) =>
+        row(12)
+          .id("choice-" + i)
+          .flex_none()
+          .h(46)
+          .px(13)
+          .rounded(5)
+          .cursor_pointer()
+          .bg(t.surface)
+          .hover(s => s.bg(t.selected))
+          .on_click(() => this.start(choice, pr))
+          .child(mono(i + 1, t.dim, 12))
+          .child(agentIcon(choice.argv[0]))
+          .child(text(choice.label, 14).font_medium())
+          .child(fill())
+          .child(text(choice.detail, 12, t.muted).truncate())
+          .child(mono("↗", t.accent, 14))))
+      .child(mono(duelFolder(), t.dim).truncate());
+  }
+}

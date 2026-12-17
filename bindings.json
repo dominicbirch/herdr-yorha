@@ -1,0 +1,13 @@
+{
+  "ctrl-shift-1": "yorha.work",
+  "ctrl-shift-2": "yorha.reviews",
+  "ctrl-shift-3": "yorha.agents",
+  "ctrl-shift-4": "yorha.repos",
+  "ctrl-shift-5": "yorha.terminal",
+  "ctrl-shift-r": "yorha.review",
+  "ctrl-shift-y": "yorha.watch",
+  "ctrl-shift-n": "yorha.newspace",
+  "ctrl-shift-t": "yorha.newtab",
+  "ctrl-shift-k": "mod.open:yorha-picker",
+  "ctrl-shift-p": "mod.open:yorha-palette"
+}

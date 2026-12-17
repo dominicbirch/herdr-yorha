@@ -1,0 +1,14 @@
+{
+  "place": "none",
+  "palette": [
+    {"title": "My work in Linear", "command": "yorha.work", "words": "kanban assignments"},
+    {"title": "GitHub review queue", "command": "yorha.reviews", "words": "pull requests checks"},
+    {"title": "Deep review a PR…", "command": "yorha.review", "words": "github codex claude approve comment"},
+    {"title": "Watch #review-queue…", "command": "yorha.watch", "words": "slack codex"},
+    {"title": "Post-release evidence…", "command": "yorha.evidence", "words": "linear sweep"},
+    {"title": "Reconcile issue statuses…", "command": "yorha.statuses", "words": "linear update"},
+    {"title": "Agent board", "command": "yorha.agents", "words": "attention"},
+    {"title": "Repositories and worktrees", "command": "yorha.repos", "words": "checkout"},
+    {"title": "YoRHa terminals", "command": "yorha.terminal", "words": "spaces"}
+  ]
+}
