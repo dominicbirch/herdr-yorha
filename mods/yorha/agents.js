@@ -53,6 +53,7 @@ function shortcuts() {
     .gap(10)
     .child(mono("DUEL    /    QUICK START", t.accent, 12).py(10))
     .children([
+      ["local", "Run locally", "Qwen4, Kimi, Wan or LTX-Video", "Ctrl ⇧ 7"],
       ["review", "Deep review", "Choose a PR and model", "Ctrl ⇧ R"],
       ["watch", "Watch #review-queue", "New Slack requests in Codex", "Ctrl ⇧ Y"],
       ["evidence", "Post-release evidence", "Read-only sweep of released issues"],

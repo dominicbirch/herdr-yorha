@@ -63,6 +63,8 @@ const evidenceRules = [
 ].join(" ");
 
 export const actions = {
+  local: ["Run locally", "Chat with project memory or let Pi read this folder. GPU jobs run one at a time. Close Pi to free the GPU."],
+  outline: ["Plan locally", "Use the issue title and identifier to draft an approach. No Linear access or code changes."],
   watch: ["Watch #review-queue", "Codex watches new Duel PRs while the session runs. Slack stays read-only."],
   review: ["Deep review", "Choose a reviewer to submit a formal GitHub review. Findings can lower an approval."],
   delegate: ["Delegate issue", "Implement and test locally in a dedicated worktree. No push or status change."],
@@ -71,6 +73,22 @@ export const actions = {
 };
 
 export function choices(action, subject, channel) {
+  if (action === "local" || action === "outline") {
+    const prompt = action === "outline"
+      ? ["Draft an implementation and test plan based only on this issue title. Flag missing context. " + subject]
+      : [];
+    const rows = [
+      { label: "Qwen4", detail: "35B-A3B  ·  chat & analysis", tool: ["chat", "qwen", ...prompt] },
+      { label: "Kimi Linear", detail: "48B-A3B  ·  chat & analysis", tool: ["chat", "kimi", ...prompt] },
+    ];
+    if (action === "local") rows.push(
+      { label: "Pi  /  Qwen4", detail: "Read-only coding agent", tool: ["pi", "qwen"] },
+      { label: "Pi  /  Kimi", detail: "Read-only coding agent", tool: ["pi", "kimi"] },
+      { label: "Wan 2.2", detail: "5B  ·  text or image → video", tool: ["wan"] },
+      { label: "LTX-Video", detail: "2B  ·  image → video", tool: ["ltx"] },
+    );
+    return rows;
+  }
   if (action === "review") return reviewers(subject);
   if (action === "watch") return watcher(channel);
   if (action === "delegate" && !/^[A-Z][A-Z0-9]*-[1-9]\d*$/.test(subject))

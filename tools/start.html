@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>YoRHa · Browser &amp; visuals</title>
+<style>
+* {box-sizing:border-box}
+html {color-scheme:dark;background:#161925;color:#e9ecf4;font:15px/1.5 system-ui}
+body {margin:0 auto;padding:clamp(24px,6vw,75px) 6vw;max-width:950px}
+header,form,.legend,label,footer {display:flex;align-items:center;gap:12px;justify-content:space-between}
+header,small,code,kbd,footer {font:12px/1.6 monospace}
+header,small {letter-spacing:.12em;text-transform:uppercase;color:#bd93f9}
+h1 {font-size:clamp(26px,5vw,42px);font-weight:550;letter-spacing:-.035em;margin:24px 0 12px}
+form {padding:6px 6px 6px 15px;background:#24293a;border:1px solid #465071;border-radius:8px}
+form:focus-within {border-color:#bd93f9}
+input,button {font:inherit;accent-color:#bd93f9}
+input[type=text] {flex:1;min-width:0;background:none;border:none;outline:none}
+button {cursor:pointer;background:#bd93f9;color:#161925;font-weight:600;border:none;padding:9px 18px;border-radius:5px}
+p,footer,kbd,label {color:#adb7cc}
+kbd,code {border:1px solid #434964;background:#1f2333;padding:2px 6px;border-radius:4px}
+section {padding:clamp(16px,3vw,30px);background:#1f2333;border-radius:10px;border:1px solid #353d54;margin:36px 0 24px}
+h2 {font-size:18px;font-weight:550;margin:4px 0 0}
+output {font:600 22px monospace;color:#8be9fd}
+svg {width:100%;margin:18px 0 0;display:block}
+fieldset {display:grid;grid-template-columns:1fr 1fr;gap:24px;border:none;padding:0;margin:24px 0 0}
+input[type=range] {width:100%;margin:12px 0 0}
+b {font:14px monospace;color:#e7e2fc}
+footer {flex-wrap:wrap}
+@media(max-width:520px){fieldset{grid-template-columns:1fr;gap:12px}.legend{flex-wrap:wrap}kbd{display:none}}
+</style>
+<header><span>◈ &nbsp; YoRHa &nbsp;/&nbsp; 042</span><span>Browser &amp; visuals</span></header>
+<h1>Open a page alongside your work</h1>
+<form id="go"><input id="url" type="text" aria-label="URL" placeholder="localhost:3000 or https://…" required autocomplete="off"><kbd>Ctrl L</kbd><button>Open ↗</button></form>
+<p id="hint">Ctrl-click a localhost link or an HTML file in your terminal to preview it here.</p>
+<section>
+<div class="legend"><div><small>Interactive example</small><h2>Local generation time</h2></div><output id="total"></output></div>
+<svg viewBox="0 0 600 154" role="img" aria-label="Time to generate the selected output as the model gets faster">
+<defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#bd93f9" stop-opacity=".42"/><stop offset="1" stop-color="#bd93f9" stop-opacity=".03"/></linearGradient></defs>
+<path d="M12 14H588 M12 66H588 M12 118H588" stroke="#39425b"/>
+<path id="fill" fill="url(#wash)"/><path id="line" fill="none" stroke="#bd93f9" stroke-width="2.5"/>
+<path id="marker" stroke="#8be9fd" stroke-dasharray="3,4"/><circle id="dot" r="5" fill="#8be9fd"/>
+<g fill="#a7b1cb" font-family="monospace" font-size="12"><text x="12" y="144">5 t/s</text><text x="300" y="144" text-anchor="middle">30 t/s</text><text x="588" y="144" text-anchor="end">55 t/s</text></g>
+</svg>
+<fieldset><div><label for="tokens">Output tokens <b id="n"></b></label><input type="range" min="128" max="4096" step="128" id="tokens" value="1024"></div>
+<div><label for="speed">Tokens per second <b id="rate"></b></label><input type="range" min="5" max="55" id="speed" value="20"></div></fieldset>
+<p>Estimate only. Model loading and prompt processing add time.</p>
+</section>
+<footer><span>Ask your agent to build an interactive HTML visual.</span><code>yorha show ./chart.html</code></footer>
+<script>
+const el = id => document.getElementById(id);
+el("go").onsubmit = e => {
+  e.preventDefault();
+  const raw = el("url").value.trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : (/^(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(raw) ? "http://" : "https://") + raw);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw Error();
+    location.assign(url.href);
+  } catch { el("hint").textContent = "Enter a valid HTTP or HTTPS address."; }
+};
+function refresh(){
+  const n = +el("tokens").value, rate = +el("speed").value;
+  el("n").textContent = n;
+  el("rate").textContent = rate;
+  el("total").textContent = (n / rate).toFixed(1) + " s";
+  const x = s => 12 + (s - 5) * 11.52, y = s => 118 - n / s * 104 / 820;
+  const curve = Array.from({length:101},(_,i)=> x(5+i/2)+" "+y(5+i/2)).join(" L");
+  el("line").setAttribute("d","M"+curve);
+  el("fill").setAttribute("d","M"+curve+" L588 118 H12 Z");
+  el("marker").setAttribute("d","M"+x(rate)+" 14 V118");
+  el("dot").setAttribute("cx",x(rate));
+  el("dot").setAttribute("cy",y(rate));
+}
+document.addEventListener("input", refresh);
+refresh();
+</script>
+</html>

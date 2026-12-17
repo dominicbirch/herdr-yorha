@@ -100,8 +100,14 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper):
     board = mods / "yorha"
     board.mkdir()
     for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js",
-                 "ui.js", "mark.svg", "source.py", "mod.json"):
+                 "ui.js", "link.js", "mark.svg", "source.py", "mod.json"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
+    tools = stage / "yorha-tools"
+    tools.mkdir()
+    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py",
+                 "bridge.mjs", "start.html", "SKILL.md"):
+        shutil.copyfile(ROOT / "tools" / name, tools / name)
+    (tools / "root.json").write_text(json.dumps(str(folder)) + "\n")
     icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
@@ -133,7 +139,7 @@ def install(home, stage, check):
     if not changes:
         print("Already up to date.")
         return
-    priority = {"my-icons": 0, "backgrounds": 0, "mods": 1}
+    priority = {"my-icons": 0, "backgrounds": 0, "yorha-tools": 0, "mods": 1}
     changes.sort(key=lambda p: (priority.get(p.parts[0], 2), p.name == "main.js", str(p)))
     print("Changes:", *changes, sep="\n  ")
     if check:
@@ -156,7 +162,27 @@ def install(home, stage, check):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".yorha-", delete=False) as tmp:
             tmp.write((stage / path).read_bytes())
+            if path == Path("yorha-tools/yorha.py"):
+                os.fchmod(tmp.fileno(), 0o700)
         os.replace(tmp.name, dest)
+
+
+def tool_links(home, check):
+    links = {
+        Path.home() / ".local/bin/yorha": "yorha.py",
+        Path.home() / ".agents/skills/yorha-local/SKILL.md": "SKILL.md",
+        Path.home() / ".claude/skills/yorha-local/SKILL.md": "SKILL.md",
+    }
+    for link, name in links.items():
+        target = home / "yorha-tools" / name
+        if link.is_symlink() and link.readlink() == target:
+            continue
+        if link.exists() or link.is_symlink():
+            raise ValueError(f"Refusing to replace {link}")
+        print("Link:", link)
+        if not check:
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(target)
 
 
 if __name__ == "__main__":
@@ -166,12 +192,17 @@ if __name__ == "__main__":
     parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
     parser.add_argument("--claude-icon", type=Path, help="Local Claude desktop PNG for Claude Code")
     parser.add_argument("--wallpaper", type=Path, help="Local JPEG or PNG behind boards and terminals")
+    parser.add_argument("--link-tools", action="store_true", help="Link the CLI and Codex/Claude skill")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     folder = args.duel_root.resolve(strict=True)
     if not folder.is_dir() or (args.channel_id and not re.fullmatch(r"[CG][A-Z0-9]+", args.channel_id)):
         parser.error("Provide a directory and an optional Slack channel ID.")
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).resolve(strict=True)
+    if args.link_tools:
+        tool_links(home, True)
     with tempfile.TemporaryDirectory() as stage:
         prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper)
         install(home, Path(stage), args.check)
+        if args.link_tools and not args.check:
+            tool_links(home, False)

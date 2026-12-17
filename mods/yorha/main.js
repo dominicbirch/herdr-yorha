@@ -33,7 +33,7 @@ import {
 import { workBoard, repoList } from "./work.js";
 import { reviews } from "./reviews.js";
 import { defaultFolder } from "./local.js";
-import { Launcher, openLauncher } from "./launcher.js";
+import { Launcher, localTool, openLauncher } from "./launcher.js";
 import { agentBoard } from "./agents.js";
 
 const pages = {
@@ -149,6 +149,8 @@ function nav(view) {
     );
   });
   strip.child(fill());
+  strip.child(button("browser", "Browser", () => localTool("Browser", ["pane"])).tooltip("Browser and visuals   Ctrl + Shift + 6"));
+  strip.child(button("local", "Local…", () => openLauncher("local")).tooltip("Delegate locally   Ctrl + Shift + 7"));
   if (canLaunch()) {
     for (const [id, label] of [
       ["codex", "Codex"],
@@ -204,6 +206,9 @@ export default class YoRHa extends View {
           if (key === "newspace") newSpace();
           else if (key === "duel") newSpace("");
           else if (key === "newtab") newTab();
+          else if (key === "browser") localTool("Browser", ["pane"]);
+          else if (key === "local") openLauncher("local");
+          else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
           else if (["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
           else if (Object.keys(pages).includes(key)) visit(key);
           cx.notify();

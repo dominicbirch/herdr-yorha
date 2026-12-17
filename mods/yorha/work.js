@@ -1,5 +1,5 @@
 import { theme } from "herdr";
-import { openLauncher } from "./launcher.js";
+import { localTool, openLauncher } from "./launcher.js";
 import {
   row,
   col,
@@ -163,6 +163,7 @@ function issueDetail(view, i, links) {
         )
         .child(fill())
         .child(button("linear", "Open Linear  ↗", () => openUrl(i.url)))
+        .child(button("outline", "Plan locally…", () => openLauncher("outline", i.identifier + " · " + i.title)))
         .child(button("delegate", "Delegate " + i.identifier + "…", () => openLauncher("delegate", i.identifier), true)),
     )
     .child(
@@ -242,6 +243,7 @@ export function repoList(view) {
           ),
         )
         .child(fill())
+        .child(button("cleanup", "Clean up…", () => localTool("Worktree cleanup", ["cleanup"])).tooltip("Scan first   Ctrl + Shift + 8"))
         .when(view.limit > 50, (e) =>
           e.child(
             button("prev-trees", "← Previous", (_, cx) => {

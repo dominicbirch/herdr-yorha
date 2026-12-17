@@ -3,6 +3,7 @@
   "type": "column",
   "titlebar": "system",
   "theme": "yorha",
+  "link_handlers": ["yorha"],
   "background": "chrome",
   "terminal_padding": [
     8,

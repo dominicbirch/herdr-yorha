@@ -1,11 +1,29 @@
 import { InputState } from "gpui-base";
-import { agents, closeOverlay, openOverlay, props, run, spaces, theme } from "herdr";
+import { agents, appHome, closeOverlay, focused, openOverlay, props, run, spaces, theme } from "herdr";
 import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
 import { actions, choices, destination, watcherName } from "./tasks.js";
 import { reviewChannel } from "./local.js";
 
 export function openLauncher(action, subject = "") {
   openOverlay({ mod: "yorha", kind: "dialog", width: 560, props: { part: "launcher", action, subject } });
+}
+
+function localFolder() {
+  const space = spaces().find(s => s.active && !s.machine);
+  const pane = focused();
+  if (space && pane?.space === space.id && pane.cwd) return pane.cwd;
+  return space?.folder || duelFolder();
+}
+
+export function localTool(name, tool, folder = localFolder()) {
+  const space = spaces().find(s => s.active && !s.machine);
+  const pane = focused();
+  const argv = ["/usr/bin/python3", "-I", appHome() + "/yorha-tools/yorha.py", ...tool];
+  visit("terminal");
+  if (tool[0] === "pane" && space && pane?.space === space.id && pane.pane && pane.terminal) {
+    run("pane.split", { pane: pane.pane, direction: "right", argv });
+  } else if (space) run("tab.new", { space: space.id, name, folder, argv });
+  else run(...destination(spaces(), folder, { name, argv }));
 }
 
 function activeWatcher() {
@@ -18,6 +36,7 @@ export class Launcher {
     const { action, subject } = props();
     this.action = action;
     this.subject = subject;
+    this.folder = action === "local" || action === "outline" ? localFolder() : duelFolder();
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (action === "review") {
@@ -62,9 +81,10 @@ export class Launcher {
     if (this.started) return;
     if (this.input && (!this.target || this.target !== reviewedTarget || this.input.value().trim() !== this.checkedValue)) return;
     const watcher = this.action === "watch" && activeWatcher();
-    if (!watcher && !choice.task) return;
+    if (!watcher && !choice.task && !choice.tool) return;
     this.started = true;
     closeOverlay(props().overlay);
+    if (choice.tool) return localTool(choice.label, choice.tool, this.folder);
     visit("terminal");
     if (watcher) run("agent.focus", { terminal: watcher.address });
     else run(...destination(spaces(), duelFolder(), choice));
@@ -84,7 +104,7 @@ export class Launcher {
       .on_key_down((e, cx) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt || e.modifiers.shift) return;
         if (e.key === "escape") cancel();
-        else if (rows.length && /^[1-4]$/.test(e.key) && rows[e.key - 1] && !this.inputFocused)
+        else if (rows.length && /^[1-9]$/.test(e.key) && rows[e.key - 1] && !this.inputFocused)
           this.start(rows[e.key - 1], pr);
         else return;
         cx.stop_propagation();
@@ -115,11 +135,11 @@ export class Launcher {
           .hover(s => s.bg(t.selected))
           .on_click(() => this.start(choice, pr))
           .child(mono(i + 1, t.dim, 12))
-          .child(agentIcon(choice.argv[0]))
+          .child(choice.tool ? mono("◆", t.accent) : agentIcon(choice.argv[0]))
           .child(text(choice.label, 14).font_medium())
           .child(fill())
           .child(text(choice.detail, 12, t.muted).truncate())
           .child(mono("↗", t.accent, 14))))
-      .child(mono(duelFolder(), t.dim).truncate());
+      .child(mono(this.folder, t.dim).truncate());
   }
 }

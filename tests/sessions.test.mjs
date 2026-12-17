@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { choices, destination } from "../mods/yorha/tasks.js";
 
+test("offline delegation keeps tool commands separate from normal agent sessions", () => {
+  assert.deepEqual(choices("local").map(r => r.tool), [
+    ["chat", "qwen"], ["chat", "kimi"], ["pi", "qwen"], ["pi", "kimi"], ["wan"], ["ltx"],
+  ]);
+  const subject = "PLAT-10 · handle spaces and $(date)";
+  const plans = choices("outline", subject);
+  assert.equal(plans.length, 2);
+  for (const row of plans) {
+    assert.equal(row.tool.length, 3);
+    assert.ok(row.tool[2].endsWith(subject));
+    assert.equal(row.task, undefined);
+  }
+});
+
 const target = {
   url: "https://github.com/dueltech/mono/pull/42", viewer: "me", author: "someone", mode: "approve",
   hint: "Claude", models: ["gpt-6.3-astra", "gpt-6.2-sol"],
