@@ -9,6 +9,7 @@ import {
   tag,
   button,
   card,
+  layer,
   lane,
   openCheckout,
   openUrl,
@@ -166,7 +167,7 @@ function issueDetail(view, i, links) {
     )
     .child(
       col(11)
-        .bg(t.surface)
+        .bg(layer(t.surface))
         .p(20)
         .rounded(5)
         .child(mono(i.identifier, t.accent, 15))
@@ -272,7 +273,7 @@ export function repoList(view) {
             row(12)
               .p(9)
               .flex_none()
-              .bg(t.surface)
+              .bg(layer(t.surface))
               .rounded(4)
               .child(mono(r.kind.toUpperCase(), t.ansi6).w(57))
               .child(

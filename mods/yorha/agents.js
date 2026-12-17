@@ -1,5 +1,5 @@
 import { agents, panes, run, spaces, theme } from "herdr";
-import { agentIcon, button, card, col, empty, fill, line, matches, mono, row, scroll, tag, text, visit } from "./ui.js";
+import { agentIcon, button, card, col, empty, fill, layer, line, matches, mono, row, scroll, tag, text, visit } from "./ui.js";
 import { openLauncher } from "./launcher.js";
 
 const labels = { blocked: "Needs you", working: "Working", done: "Done", idle: "Idle" };
@@ -29,7 +29,7 @@ function sessionRow(agent, pane, wide) {
     .px(16)
     .py(15)
     .rounded(5)
-    .bg(t.surface)
+    .bg(layer(t.surface))
     .border(1)
     .border_color(agent.status === "blocked" ? t.blocked : t.border)
     .child(row(9).w(wide ? 134 : 28).flex_none()

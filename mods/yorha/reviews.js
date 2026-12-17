@@ -10,6 +10,7 @@ import {
   tag,
   button,
   card,
+  layer,
   scroll,
   openUrl,
   openCheckout,
@@ -48,7 +49,7 @@ function diagram(pr) {
       col(6)
         .flex_1()
         .p(11)
-        .bg(t.surface)
+        .bg(layer(t.surface))
         .border(1)
         .border_color(c + "75")
         .rounded(4)
@@ -119,7 +120,7 @@ function details(view, pr) {
         .map((c, i) => {
           const url = c.detailsUrl || c.targetUrl || "";
           return row()
-            .bg(t.surface)
+            .bg(layer(t.surface))
             .rounded(3)
             .px(10)
             .h(34)

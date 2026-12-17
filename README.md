@@ -50,6 +50,8 @@ The installer builds the five navigation mods from Herdr's local copies and `nav
 
 To match the desktop launchers, add `--codex-icon /usr/share/pixmaps/chatgpt.png --claude-icon /usr/share/pixmaps/claude-desktop.png` to the install command. This gives Codex the OpenAI knot on white and Claude Code the white starburst on orange. Either flag works independently. The installer copies the PNGs to Herdr’s personal icon folder under content-specific filenames so Herdr refreshes cached images. Later installs reuse the configured icons.
 
+To put a local image behind boards and terminals, add `--wallpaper /path/to/art.jpg` once. The installer copies the JPEG or PNG into Herdr’s `backgrounds` folder and reuses it on later installs. Switch **Settings → Look → yorha options → Wallpaper** off to restore the solid layout. Navigation, selection and dialogs stay opaque either way.
+
 The local artwork, machine-specific `local.js`, desktop state, generated SDK declarations, sessions and credentials stay outside version control.
 
 ## Check locally

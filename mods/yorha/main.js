@@ -22,6 +22,7 @@ import {
   fill,
   formatTime,
   glyph,
+  layer,
   line,
   load,
   mono,
@@ -298,7 +299,7 @@ export default class YoRHa extends View {
     const error = this.errors[key] || (["work", "reviews"].includes(current) && this.errors.repos);
     const body = col(14)
       .size_full()
-      .bg(t.canvas)
+      .bg(layer(t.canvas, "d5"))
       .px(this.width < 950 ? 14 : 27)
       .py(20);
     body.child(

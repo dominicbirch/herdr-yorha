@@ -18,6 +18,14 @@ CLONES = {
 }
 
 
+def stage_image(stage, stem, extension, data):
+    digest = hashlib.sha256(data).hexdigest()[:12]
+    path = f"{stem}-{digest}.{extension}"
+    (stage / path).parent.mkdir(exist_ok=True)
+    (stage / path).write_bytes(data)
+    return path
+
+
 def stage_agent_icons(home, stage, *, codex=None, claude=None):
     config = home / "programs.json"
     settings = json.loads(config.read_text()) if config.exists() else {}
@@ -30,17 +38,56 @@ def stage_agent_icons(home, stage, *, codex=None, claude=None):
         data = source.read_bytes()
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError(f"Provide the {key} desktop icon as a PNG.")
-        digest = hashlib.sha256(data).hexdigest()[:12]
-        paths[key] = f"my-icons/yorha-{key}-{digest}.png"
-        (stage / "my-icons").mkdir(exist_ok=True)
-        (stage / paths[key]).write_bytes(data)
+        paths[key] = stage_image(stage, f"my-icons/yorha-{key}", "png", data)
         programs.setdefault(key, {}).update(icon=paths[key], tint=False)
     if codex or claude:
         (stage / "programs.json").write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     return paths
 
 
-def prepare(home, stage, folder, channel, codex_icon, claude_icon):
+def installed_wallpaper(home, layout_path):
+    try:
+        options = json.loads((home / layout_path).read_text())["options"]
+        image = options["wallpaper"]["set"]["on"]["board"]["background"]["image"]
+    except (FileNotFoundError, KeyError, TypeError):
+        return None
+    if isinstance(image, str) and re.fullmatch(r"backgrounds/yorha-[0-9a-f]{12}\.(jpg|png)", image):
+        if (home / image).is_file():
+            return image
+    return None
+
+
+def stage_wallpaper(stage, source):
+    data = source.read_bytes()
+    if data.startswith(b"\xff\xd8\xff"):
+        return stage_image(stage, "backgrounds/yorha", "jpg", data)
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return stage_image(stage, "backgrounds/yorha", "png", data)
+    raise ValueError("Provide a local JPEG or PNG wallpaper.")
+
+
+def stage_layout(home, stage, wallpaper=None):
+    path = Path("layouts/yorha.json")
+    layout = json.loads((ROOT / path).read_text())
+    image = stage_wallpaper(stage, wallpaper) if wallpaper else installed_wallpaper(home, path)
+    if image:
+        backdrop = {"image": image, "fit": "cover"}
+        layout["options"]["wallpaper"] = {
+            "kind": "switch",
+            "label": "Wallpaper",
+            "description": "Show the local artwork behind boards and terminals.",
+            "default": True,
+            "set": {"on": {
+                "root": {"terminal_opacity": 0.69},
+                "board": {"background": backdrop},
+                "main": {"background": backdrop, "content": {"pane": {"background": "#00000000"}}},
+            }},
+        }
+    (stage / "layouts").mkdir(exist_ok=True)
+    (stage / path).write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n")
+
+
+def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper):
     mods = stage / "mods"
     for name, origin in CLONES.items():
         target = mods / name
@@ -61,9 +108,9 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon):
         f"export const reviewChannel = {json.dumps(channel)};\n"
         f"export const agentIcons = {json.dumps(icons)};\n"
     )
-    for directory in ("layouts", "themes"):
-        (stage / directory).mkdir()
-        shutil.copyfile(ROOT / directory / "yorha.json", stage / directory / "yorha.json")
+    stage_layout(home, stage, wallpaper)
+    (stage / "themes").mkdir()
+    shutil.copyfile(ROOT / "themes/yorha.json", stage / "themes/yorha.json")
     keys = json.loads((home / "keys.json").read_text())
     keys.setdefault("layout:yorha", {}).update(json.loads((ROOT / "bindings.json").read_text()))
     (stage / "keys.json").write_text(json.dumps(keys, indent=2, ensure_ascii=False) + "\n")
@@ -86,7 +133,8 @@ def install(home, stage, check):
     if not changes:
         print("Already up to date.")
         return
-    changes.sort(key=lambda p: (p.parts[0] != "my-icons", p.parts[0] != "mods", p.name == "main.js", str(p)))
+    priority = {"my-icons": 0, "backgrounds": 0, "mods": 1}
+    changes.sort(key=lambda p: (priority.get(p.parts[0], 2), p.name == "main.js", str(p)))
     print("Changes:", *changes, sep="\n  ")
     if check:
         return
@@ -117,6 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("--channel-id", default="")
     parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
     parser.add_argument("--claude-icon", type=Path, help="Local Claude desktop PNG for Claude Code")
+    parser.add_argument("--wallpaper", type=Path, help="Local JPEG or PNG behind boards and terminals")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     folder = args.duel_root.resolve(strict=True)
@@ -124,5 +173,5 @@ if __name__ == "__main__":
         parser.error("Provide a directory and an optional Slack channel ID.")
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).resolve(strict=True)
     with tempfile.TemporaryDirectory() as stage:
-        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon)
+        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper)
         install(home, Path(stage), args.check)

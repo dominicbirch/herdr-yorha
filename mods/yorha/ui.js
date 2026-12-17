@@ -1,11 +1,13 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
-import { exec, run, spaces, theme, shared, setShared, appHome, notify } from "herdr";
+import { exec, run, spaces, theme, shared, setShared, appHome, layoutOptions, notify } from "herdr";
 import { agentIcons, defaultFolder } from "./local.js";
 
 export const row = (gap = 8) => h_flex().items_center().gap(gap);
 export const col = (gap = 8) => v_flex().gap(gap).min_w(0);
 export const fill = () => div().flex_1();
+export const layer = (color, alphaHex = "80") =>
+  layoutOptions().wallpaper ? color.slice(0, 7) + alphaHex : color;
 export const text = (s, size = 13, color = theme().foreground) =>
   div().text_size(size).text_color(color).child(String(s));
 export const mono = (s, color = theme().dim, size = 11) => text(s, size, color).font_family("Geist Mono");
@@ -60,7 +62,7 @@ export function card(id, click, active = false) {
     .rounded(5)
     .border(1)
     .border_color(active ? t.accent : t.border)
-    .bg(active ? t.selected : t.surface)
+    .bg(active ? t.selected : layer(t.surface))
     .cursor_pointer()
     .hover((s) => s.bg(t.hover).border_color(t.input))
     .on_click(click);

@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from install import install, stage_agent_icons
+from install import ROOT, install, stage_agent_icons, stage_layout
 
 
 class InstallTest(unittest.TestCase):
@@ -63,6 +63,50 @@ class InstallTest(unittest.TestCase):
     def test_stock_install_without_artwork(self):
         self.assertEqual(stage_agent_icons(self.home, self.stage)["codex"], "icons/codex.svg")
         self.assertFalse((self.stage / "programs.json").exists())
+        stage_layout(self.home, self.stage)
+        path = "layouts/yorha.json"
+        self.assertEqual(json.loads((self.stage / path).read_text()), json.loads((ROOT / path).read_text()))
+
+    def test_wallpaper_is_optional_and_preserves_the_saved_switch(self):
+        source = self.home / "portrait.jpg"
+        source.write_bytes(b"\xff\xd8\xffportrait")
+        settings = self.home / "settings.json"
+        settings.write_text('{"layouts":{"yorha":{"wallpaper":false}}}')
+        path = "layouts/yorha.json"
+        stage_layout(self.home, self.stage, source)
+        self.apply()
+        layout = json.loads((self.home / path).read_text())
+        switch = layout["options"].pop("wallpaper")
+        self.assertEqual(layout, json.loads((ROOT / path).read_text()))
+        self.assertEqual(switch["kind"], "switch")
+        self.assertEqual(list(switch["set"]), ["on"])
+        on = switch["set"]["on"]
+        backdrop = on["board"]["background"]
+        self.assertEqual(on["main"]["background"], backdrop)
+        self.assertEqual(backdrop["fit"], "cover")
+        self.assertLess(on["root"]["terminal_opacity"], 1)
+        self.assertEqual((self.home / backdrop["image"]).read_bytes(), source.read_bytes())
+        with tempfile.TemporaryDirectory() as fresh:
+            stage_layout(self.home, Path(fresh))
+            self.assertEqual((Path(fresh) / path).read_bytes(), (self.home / path).read_bytes())
+            self.assertFalse((Path(fresh) / "settings.json").exists())
+        self.assertFalse(json.loads(settings.read_text())["layouts"]["yorha"]["wallpaper"])
+
+    def test_missing_wallpaper_restores_solid_layout_on_update(self):
+        source = self.home / "landscape.png"
+        source.write_bytes(b"\x89PNG\r\n\x1a\nlandscape")
+        stage_layout(self.home, self.stage, source)
+        self.apply()
+        image, = (self.home / "backgrounds").iterdir()
+        self.assertEqual(image.suffix, ".png")
+        image.unlink()
+        stage_layout(self.home, self.stage)
+        self.assertNotIn("wallpaper", json.loads((self.stage / "layouts/yorha.json").read_text())["options"])
+
+    def test_reject_non_image_wallpaper(self):
+        with self.assertRaises(ValueError):
+            stage_layout(self.home, self.stage, self.home / "keys.json")
+        self.assertFalse((self.stage / "backgrounds").exists())
 
     def test_changed_artwork_gets_a_new_path_for_herdr_image_cache(self):
         icon = self.home / "desktop.png"
