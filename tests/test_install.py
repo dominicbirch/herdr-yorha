@@ -1,10 +1,11 @@
 import contextlib
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from install import install
+from install import install, stage_codex_icon
 
 
 class InstallTest(unittest.TestCase):
@@ -46,3 +47,24 @@ class InstallTest(unittest.TestCase):
             self.apply()
         self.assertEqual((self.home / "keys.json").read_text(), "old")
         self.assertEqual((self.home / "shared.json").read_text(), "private")
+
+    def test_codex_icon_preserves_other_settings_and_survives_reinstall(self):
+        programs = {"programs": {"codex": {"run": ["custom"], "tint": True}, "claude": {"name": "Claude"}}}
+        (self.home / "programs.json").write_text(json.dumps(programs))
+        icon = self.home / "desktop.png"
+        icon.write_bytes(b"\x89PNG\r\n\x1a\nexample")
+        path = stage_codex_icon(self.home, self.stage, icon)
+        self.apply()
+        self.assertEqual((self.home / path).read_bytes(), icon.read_bytes())
+        programs["programs"]["codex"].update(icon=path, tint=False)
+        self.assertEqual(json.loads((self.home / "programs.json").read_text()), programs)
+        self.assertEqual(stage_codex_icon(self.home, self.stage, None), path)
+
+    def test_stock_install_without_artwork(self):
+        self.assertEqual(stage_codex_icon(self.home, self.stage, None), "icons/codex.svg")
+        self.assertFalse((self.stage / "programs.json").exists())
+
+    def test_reject_non_png(self):
+        with self.assertRaises(ValueError):
+            stage_codex_icon(self.home, self.stage, self.home / "keys.json")
+        self.assertFalse((self.stage / "programs.json").exists())
