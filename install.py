@@ -123,7 +123,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
     tools = stage / "yorha-tools"
     tools.mkdir()
-    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py",
+    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py",
                  "bridge.mjs", "start.html", "knowledge.py", "standards_mcp.py", "remote.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()

@@ -70,12 +70,25 @@ For [Claude Remote Control](https://code.claude.com/docs/en/remote-control), typ
 * `yorha chat qwen` or `yorha chat kimi` starts local chat. Use `/file PATH` to attach a small text file to the next question. Ask for a fenced HTML block and type `/preview` to open it as a sandboxed visual. Previews stay in the local data directory. Use `/reset` to clear the conversation.
 * `yorha ask qwen "task"` or `yorha ask kimi < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Shorter is better with the 8,192-token context. These are small quantisations of Qwen4 35B-A3B and Kimi Linear 48B Instruct. Check the results.
 * `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a 16,384-token context, isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Environment credentials, personal MCP configuration and project extensions stay out. Files in the selected directory remain readable, so choose it carefully.
-* `yorha wan` and `yorha ltx` use the existing `Last-Click/animate` installation under the configured root. Use `--help` to pass a prompt, output, first frame, shape and frame count. LTX needs a first frame. Use a new MP4 filename.
+* `yorha wan` and `yorha ltx` use the separate Last-Click studio under the configured root. Use `--help` to pass a prompt, output, first frame, shape and frame count. LTX needs a first frame. Use a new MP4 filename on a filesystem that supports hard links.
 * **Evil OpenCode** is optional. When the separately installed `/usr/bin/evil-opencode` and llama.cpp are present, choose **+ → Evil OpenCode · local** or **Ctrl+Shift+7 → Evil OpenCode / Qwen4** or **Kimi**. The local + menu also recognises bundled Pi. Standalone and remote commands keep their own settings. Run `yorha harnesses` to inspect detected local agents.
 
 Use `yorha opencode qwen` for an interactive session, or `yorha opencode kimi "Read project/price.js and name the exported function"` for one task. Start in a trusted project. It appears read-only as `project/` beneath a clean working directory so the fork cannot automatically load project plugins or provider settings at startup. Files under that folder can be read, including secrets. Use a narrow folder. The wrapper starts with an empty home, exposes the selected local provider, disables sharing and keeps the UI server and model bridge inside a private network namespace. Type `/exit` to close it. Session history is temporary.
 
 The local tools share one GPU lock. Exit the coding agent to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
+
+### Sandbox boundaries
+
+Use the YoRHa launchers. Direct invocations of other programs have their own settings. Each inference process, coding agent and render runs in [Bubblewrap](https://github.com/containers/bubblewrap) with a private network, isolated processes, temporary home and temporary files. If isolation fails, the command stops. Keep the host kernel, GPU drivers, runtimes and weights trusted. The sandboxes share the Linux kernel.
+
+| Process | Access granted by YoRHa |
+| --- | --- |
+| Qwen4 and Kimi through llama.cpp | Read-only runtime and selected weights, NVIDIA compute devices and a temporary socket directory. The model receives prompt text, tool results and any recalled notes. No checkout mount. |
+| BGE embeddings | The CPU runtime, BGE weights and a private socket directory. No GPU devices. The host wrapper handles database access. |
+| Pi and Evil OpenCode | Selected project, local model socket, curated guides and tools. Project access is read-only except for explicit Pi `--edit` in a clean linked worktree. Choose a narrow project. Files within it may contain secrets. |
+| Wan and LTX | Studio scripts, Python runtime, ComfyUI and optional input image mounted read-only. Only a private export directory is writable on the host. The wrapper publishes one new MP4 without replacing an existing file. The renderer retains its systemd memory limits. |
+
+On a Linux host with Bubblewrap, run `YORHA_TEST_SANDBOX=1 python3 -B -m unittest discover -s tests` to include the live namespace and write-denial test.
 
 ### Offline skills and MCP
 

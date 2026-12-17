@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
@@ -15,6 +16,7 @@ from cleanup import cleanup
 from memory import memory, project, setup
 from models import MODELS, complete, gpu
 from remote import REMOTE, remote
+from sandbox import sandbox
 
 
 def root():
@@ -89,9 +91,36 @@ def conversation(model, initial):
             document = ""
 
 
+def render_clip(studio, args, prompt, frame, export):
+    runtime = studio / "wan"
+    python = runtime / ".venv/bin/python"
+    shoot = studio / "studio/shoot.py"
+    mounts = ["--bind", export, "/export"]
+    for path in (runtime / ".venv", runtime / "python", runtime / "ComfyUI", shoot, studio / "studio/alternate.py"):
+        if not path.exists() or path.is_symlink():
+            raise ValueError(f"Missing or linked studio component: {path.name}")
+        mounts.extend(["--ro-bind", path, path])
+    for name in ("input", "output", ".git"):
+        path = runtime / "ComfyUI" / name
+        if path.is_dir():
+            mounts.extend(["--tmpfs", path])
+    cmd = [python, "-Bs", "-u", shoot, "--new", "/export/clip.mp4", "--model", args.command,
+           "--prompt", prompt, "--shape", args.shape, "--frames", str(args.frames)]
+    if frame:
+        image = Path(frame).expanduser().resolve(strict=True)
+        if not image.is_file():
+            raise ValueError("Choose a regular file for the first frame.")
+        mounts.extend(["--ro-bind", image, "/first-frame"])
+        cmd.extend(["--image", "/first-frame"])
+    scope = ["/usr/bin/systemd-run", "--user", "--scope", "--quiet",
+             "-p", "MemoryHigh=13824M", "-p", "MemoryMax=15G", "-p", "MemorySwapMax=2G"]
+    session = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+    subprocess.run([*scope, *sandbox(cmd, mounts, gpu=True)], check=True, env=session, stdin=subprocess.DEVNULL)
+
+
 def video(args):
-    launcher = root() / "Last-Click/animate"
-    if not launcher.is_file():
+    studio = root() / "Last-Click"
+    if not (studio / "studio/shoot.py").is_file():
         raise ValueError("Local Wan / LTX studio unavailable.")
     prompt = args.prompt or input("Describe the shot › ").strip()
     image = args.image
@@ -102,12 +131,12 @@ def video(args):
     output = Path(args.output or input("New .mp4 output path › ").strip()).expanduser().absolute()
     if output.exists() or output.is_symlink() or output.suffix.lower() != ".mp4":
         raise ValueError("Choose a new .mp4 path.")
-    cmd = [launcher, output, "--model", args.command, "--prompt", prompt,
-           "--shape", args.shape, "--frames", str(args.frames)]
-    if image:
-        cmd.extend(["--image", Path(image).expanduser().resolve(strict=True)])
-    with gpu():
-        subprocess.run(cmd, check=True)
+    with gpu(), tempfile.TemporaryDirectory(dir=output.parent) as export:
+        render_clip(studio, args, prompt, image, export)
+        clip = Path(export) / "clip.mp4"
+        if clip.is_symlink() or not clip.is_file() or not clip.stat().st_size:
+            raise ValueError("The studio produced no regular video file.")
+        os.link(clip, output, follow_symlinks=False)
     print(output)
 
 

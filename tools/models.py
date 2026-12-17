@@ -2,7 +2,6 @@ from contextlib import contextmanager
 import fcntl
 import http.client
 import json
-import os
 from pathlib import Path
 import socket
 import subprocess
@@ -10,12 +9,18 @@ import sys
 import tempfile
 import time
 
+if __package__:
+    from .sandbox import sandbox
+else:
+    from sandbox import sandbox
+
 DATA = Path.home() / ".local/share/herdr-yorha"
 MODELS = {
     "qwen": ("Qwen4 35B-A3B", "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"),
     "kimi": ("Kimi Linear 48B", "moonshotai_Kimi-Linear-48B-A3B-Instruct-IQ2_M.gguf"),
 }
 BGE = "bge-small-en-v1.5-f16.gguf"
+QWEN_SHARDS = (MODELS["qwen"][1], MODELS["qwen"][1].replace("00001-", "00002-"))
 
 
 @contextmanager
@@ -41,25 +46,38 @@ def request(path, endpoint, body):
         return result
 
 
+def server_command(model, options, directory):
+    runtime = DATA / "llama"
+    if model not in (QWEN_SHARDS[0], MODELS["kimi"][1], BGE):
+        raise ValueError("Unknown local model.")
+    if runtime.is_symlink() or not (runtime / "llama-server").is_file():
+        raise ValueError("Missing local runtime or model: " + model)
+    mounts = ["--ro-bind", runtime, "/runtime", "--bind", directory, "/ipc"]
+    for filename in QWEN_SHARDS if model == QWEN_SHARDS[0] else (model,):
+        weights = DATA / "models" / filename
+        if not weights.is_file() or weights.is_symlink():
+            raise ValueError("Missing or linked model file: " + filename)
+        mounts.extend(["--ro-bind", weights, "/weights/" + filename])
+    command = ["/runtime/llama-server", "--offline", "--host", "/ipc/model.sock", "--no-ui", "--no-warmup",
+               "-m", "/weights/" + model, "-np", "1", "-t", "4", *options]
+    return sandbox(command, mounts, gpu=model != BGE, env={"LD_LIBRARY_PATH": "/runtime"})
+
+
 @contextmanager
 def server(model, options):
-    runtime = DATA / "llama"
-    weights = DATA / "models" / model
-    if not weights.is_file() or not (runtime / "llama-server").is_file():
-        raise ValueError("Missing local runtime or model: " + model)
     with tempfile.TemporaryDirectory(prefix="yorha-", dir="/tmp") as directory:
         path = Path(directory) / "model.sock"
-        env = {"PATH": os.defpath, "HOME": str(Path.home()), "LD_LIBRARY_PATH": str(runtime)}
-        args = [runtime / "llama-server", "--offline", "--host", path, "--no-ui", "--no-warmup",
-                "-m", weights, "-np", "1", "-t", "4", *options]
+        args = server_command(model, options, directory)
         with tempfile.TemporaryFile() as log:
-            process = subprocess.Popen(args, env=env, stderr=log, stdout=log, stdin=subprocess.DEVNULL)
+            process = subprocess.Popen(args, env={}, stderr=log, stdout=log, stdin=subprocess.DEVNULL)
             try:
                 deadline = time.monotonic() + 180
                 while time.monotonic() < deadline:
                     if process.poll() is not None:
                         log.seek(0)
                         raise RuntimeError(log.read().decode(errors="replace")[-600:])
+                    if path.is_symlink():
+                        raise RuntimeError("Refusing linked inference socket.")
                     if path.is_socket():
                         try:
                             with socket.socket(socket.AF_UNIX) as probe:

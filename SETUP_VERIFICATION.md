@@ -12,6 +12,16 @@ A throwaway Linux home used a minimal environment, the five stock Herdr Desktop 
 - A local Qwen4 model received only the draft and verification questions. A first pass exposed ambiguity around skill discovery. Another omitted the browser installation step. After revision it recovered the browser-only command, the action arguments, the skill recovery sequence and the profile contract. It put the status command before layout selection, so the final instructions separate them.
 - This exercise did not provision a fresh operating system, log into work accounts, pair a phone, run a new video job or install the full weight bundle. Never infer those results from a successful doctor run.
 
+## Follow-up checks for offline agents and isolation
+
+The V2 score below covers the original setup briefing. The following checks cover the later launcher and sandbox changes on the existing Linux host.
+
+- The live + menu showed local Pi and Evil OpenCode. The Local picker kept its first six keys and offered the fork with Qwen4 and Kimi at 7 and 8.
+- Evil OpenCode 1.19.0 read a synthetic project despite deliberately invalid project-level OpenCode settings. Tool events confirmed skill loading, a coding standard lookup and a comment scan. These checks used the local models.
+- An interactive OpenCode session using Qwen4 and a Pi task using Kimi returned the correct sample value with the agent and model in separate sandboxes. The input hash stayed unchanged.
+- Live namespace probes found only loopback, an empty temporary home and no Docker socket. A project write failed. The model saw only the selected weight files. BGE produced 384 values with no GPU devices.
+- LTX used a synthetic first frame and Wan used a text prompt. Each isolated render exported a new 33-frame H.264 file that decoded without errors. Tests also rejected linked output and preserved a concurrently created destination.
+
 ## V2 review
 
 All eleven sections appear in order, including the executable installer interface. The seven metadata fields, canonical format link, separators, exact example, parameter values and observable acceptance criteria are present. The four creation tests pass because a recipient can perform an isolated personal install, recover from documented problems, distinguish account and network boundaries and resolve setup decisions that used to require the original operator.

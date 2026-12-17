@@ -8,6 +8,7 @@ import tempfile
 from knowledge import configure, resources
 from memory import memory
 from models import DATA, MODELS, language_model
+from sandbox import sandbox
 
 CONTEXT = 16384
 OPENCODE = Path("/usr/bin/evil-opencode")
@@ -49,14 +50,11 @@ def project_notes(prompt):
 
 def isolated(model, agent, flags, mounts, env):
     with language_model(model, CONTEXT) as socket:
-        subprocess.run([
-            "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--ro-bind", "/usr", "/usr",
-            "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64", "--symlink", "usr/bin", "/bin",
-            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home",
-            "--ro-bind", socket.parent, "/model", "--ro-bind", Path(__file__).with_name("bridge.mjs"), "/bridge.mjs",
-            *mounts, "--chdir", "/workspace", "--", "/usr/bin/node", "/bridge.mjs", agent, *flags,
-        ], check=True, env={"PATH": os.defpath, "HOME": "/home", "TERM": os.getenv("TERM", "xterm-256color"),
-                            "LANG": "C.UTF-8", **env})
+        mounts.extend(["--ro-bind", socket.parent, "/model",
+                       "--ro-bind", Path(__file__).with_name("bridge.mjs"), "/bridge.mjs"])
+        command = ["/usr/bin/node", "/bridge.mjs", agent, *flags]
+        env["TERM"] = os.getenv("TERM", "xterm-256color")
+        subprocess.run(sandbox(command, mounts, cwd="/workspace", env=env), check=True, env={})
 
 
 def pi(model, prompt, edit, events=False):
