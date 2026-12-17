@@ -221,7 +221,7 @@ export default class YoRHa extends View {
           else if (key === "duel") newSpace("");
           else if (key === "newtab") newTab();
           else if (key === "browser") localTool("Browser", ["pane"]);
-          else if (key === "local" || key === "remote") openLauncher(key);
+          else if (["local", "remote", "pi", "opencode"].includes(key)) openLauncher(key);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
           else if (duelEnabled && ["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
           else if (visiblePages.some(([id]) => id === key)) visit(key);

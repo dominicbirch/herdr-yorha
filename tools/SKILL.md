@@ -17,6 +17,7 @@ Use `yorha tabs` for the browser keys and tab IDs attached to this Herdr tab. Ma
 
 * In the intended project, pipe a focused task and any relevant text to `yorha ask qwen` or `yorha ask kimi` (12,000 characters max). These run offline and return text. Check their answers.
 * For an offline file-aware task, run `yorha pi qwen 'task'` or `yorha pi kimi 'task'`. This exposes the current directory read-only. Check the startup list of installed guides and local MCP servers. For code, ask Pi to use coding-standards and its rule and comment tools. For authorised edits, first create a dedicated clean linked worktree, then run `yorha pi --edit qwen 'task'` at its root. Review and test changes yourself. No other checkout is writable. Avoid passing secrets or live customer data.
+* If `yorha harnesses` lists `opencode`, use `yorha opencode qwen 'task'` or `yorha opencode kimi 'task'` for the installed Evil OpenCode fork. It runs read-only. Prefix paths with `project/` inside the session. Check `skill`, `standards_rule` and `standards_comments` for code tasks. Omit the prompt for interactive use and type `/exit` to release the GPU. Use the YoRHa wrapper for local inference.
 * For requested video generation, use `yorha wan --prompt 'motion' --output /new/clip.mp4` with optional `--image /path/frame.png`. `yorha ltx` needs the first frame. Use `--help` for shapes and durations. Verify the output. GPU tasks are serial. Never fall back to a paid or hosted model.
 
 ## Memory and cleanup

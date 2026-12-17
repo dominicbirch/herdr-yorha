@@ -1,11 +1,12 @@
 import { InputState } from "gpui-base";
-import { agents, appHome, closeOverlay, focused, openOverlay, props, run, spaces, theme } from "herdr";
+import { agents, appHome, closeOverlay, exec, focused, openOverlay, props, run, spaces, theme } from "herdr";
+import { localHarnesses } from "./harnesses.js";
 import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
 import { actions, choices, destination, watcherName } from "./tasks.js";
 import { duelEnabled, reviewChannel } from "./local.js";
 
 export function openLauncher(action, subject = "") {
-  if (!duelEnabled && !["remote", "local"].includes(action)) return;
+  if (!duelEnabled && !["remote", "local", "pi", "opencode"].includes(action)) return;
   if (action === "remote") {
     const pane = focused();
     if (spaces().some(s => !s.machine && s.id === pane?.space)) subject = pane.terminal || "";
@@ -41,7 +42,11 @@ export class Launcher {
     const { action, subject } = props();
     this.action = action;
     this.subject = subject;
-    this.folder = ["local", "outline", "remote"].includes(action) ? localFolder() : duelFolder();
+    this.folder = ["local", "outline", "remote", "pi", "opencode"].includes(action) ? localFolder() : duelFolder();
+    if (action === "local") cx.spawn(async cx => {
+      this.harnesses = await localHarnesses(exec, appHome());
+      cx.notify();
+    });
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (action === "review") {
@@ -101,9 +106,9 @@ export class Launcher {
     const watcher = this.action === "watch" && activeWatcher();
     const rows = watcher
       ? [{ label: "Focus watcher", detail: watcher.space_name, argv: ["codex"] }]
-      : this.input && !pr ? [] : choices(this.action, pr || this.subject, reviewChannel);
+      : this.input && !pr ? [] : choices(this.action, pr || this.subject, reviewChannel, this.harnesses);
     const cancel = () => closeOverlay(props().overlay);
-    return col(13)
+    return col(rows.length > 6 ? 9 : 13)
       .id("session-launcher")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -132,7 +137,7 @@ export class Launcher {
         row(12)
           .id("choice-" + i)
           .flex_none()
-          .h(46)
+          .h(rows.length > 6 ? 39 : 46)
           .px(13)
           .rounded(5)
           .cursor_pointer()

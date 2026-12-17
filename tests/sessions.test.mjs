@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { choices, destination, startup } from "../mods/yorha/tasks.js";
+import { localHarnesses, menuAgents } from "../mods/yorha/harnesses.js";
 
 test("per-machine start folder only reuses matching local spaces", () => {
   const remote = { id: "other", machine: "remote", folder: "/laptop" };
@@ -31,6 +32,33 @@ test("offline delegation keeps tool commands separate from normal agent sessions
     assert.ok(row.tool[2].endsWith(subject));
     assert.equal(row.task, undefined);
   }
+});
+
+test("local agent menu replaces missing commands and leaves other machines alone", async () => {
+  const installed = { key: "codex", installed: true, run: ["codex"] };
+  const known = [installed, { key: "pi", installed: false }, { key: "opencode", installed: false }];
+  const available = await localHarnesses(async (exe, args) => {
+    assert.equal(exe, "/usr/bin/python3");
+    assert.deepEqual(args, ["-I", "/my home/yorha-tools/yorha.py", "harnesses"]);
+    return { code: 0, stdout: '["pi","opencode","unrecognised"]' };
+  }, "/my home");
+  const rows = menuAgents(known, available, "");
+  assert.equal(rows[0], installed);
+  assert.deepEqual(rows.slice(1).map(a => a.command), ["yorha.pi", "yorha.opencode"]);
+  assert.ok(rows.every(a => a.installed));
+  assert.equal(menuAgents(known, available, "ssh"), known);
+  assert.equal(menuAgents(known, []), known);
+  assert.deepEqual(await localHarnesses(async () => ({code: 1}), "/tmp"), []);
+  assert.deepEqual(await localHarnesses(async () => ({code: 0, stdout: "bad data"}), "/tmp"), []);
+});
+
+test("local harness shortcuts choose only the selected offline agent and model", () => {
+  for (const agent of ["pi", "opencode"]) {
+    assert.deepEqual(choices(agent).map(row => row.tool), [[agent, "qwen"], [agent, "kimi"]]);
+  }
+  const tools = choices("local", "", "", ["pi", "opencode"]).map(row => row.tool);
+  assert.deepEqual(tools.slice(0, 6), choices("local").map(row => row.tool));
+  assert.deepEqual(tools.slice(6), [["opencode", "qwen"], ["opencode", "kimi"]]);
 });
 
 const target = {

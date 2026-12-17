@@ -10,7 +10,7 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from browser import attach, browser, preview, show, terminal_browser
-from harness import pi
+from harness import available, opencode, pi
 from cleanup import cleanup
 from memory import memory, project, setup
 from models import MODELS, complete, gpu
@@ -125,11 +125,14 @@ def main():
     for name in ["tabs", "action"]:
         commands.add_parser(name).add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("cleanup").add_argument("--list", action="store_true")
-    agent = commands.add_parser("pi")
-    agent.add_argument("model", choices=MODELS)
-    agent.add_argument("prompt", nargs="?", default="")
-    agent.add_argument("--edit", action="store_true")
-    agent.add_argument("--events", action="store_true", help="Show Pi tool and response events")
+    commands.add_parser("harnesses")
+    for name in ("pi", "opencode"):
+        agent = commands.add_parser(name)
+        agent.add_argument("model", choices=MODELS)
+        agent.add_argument("prompt", nargs="?", default="")
+        if name == "pi":
+            agent.add_argument("--edit", action="store_true")
+        agent.add_argument("--events", action="store_true", help="Show tool and response events for a task")
     for name in ["ask", "chat"]:
         cmd = commands.add_parser(name)
         cmd.add_argument("model", choices=MODELS)
@@ -152,6 +155,10 @@ def main():
     elif args.command == "cleanup":
         profile = json.loads((TOOLS / "profile.json").read_text())
         cleanup(root(), args.list, include_siblings=profile["duel"])
+    elif args.command == "harnesses":
+        print(json.dumps(available()))
+    elif args.command == "opencode":
+        opencode(args.model, args.prompt, args.events)
     elif args.command == "pi":
         pi(args.model, args.prompt, args.edit, args.events)
     elif args.command == "show":

@@ -164,37 +164,52 @@
 +}
 --- a/yorha-new-menu/main.js
 +++ b/yorha-new-menu/main.js
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
  import { View, div, svg, image } from "gpui-kit";
  import { h_flex, v_flex } from "gpui-base";
 -import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
-+import { checking, theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
++import { localHarnesses, menuAgents } from "./harnesses.js";
++import { appHome, checking, exec, theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
 
  // The last agents each machine reported, shown at once while knownAgents() checks again.
-@@ -65,4 +65,5 @@
+@@ -65,4 +66,10 @@
      this.handle = cx.focus_handle();
      this.handle.focus();
++    this.harnesses = [];
 +    if (checking()) return;
++    if (!machine) cx.spawn(async cx => {
++      this.harnesses = await localHarnesses(exec, appHome());
++      cx.notify();
++    });
      cx.spawn(async cx => {
        try {
-@@ -84,5 +85,7 @@
+@@ -84,7 +91,12 @@
      const t = theme();
      const space = spaces().find(s => s.active);
 -    const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
-+    const startAgent = agent => space
-+      ? run("tab.new", { space: space.id, argv: agent.run })
-+      : run("space.new", { machine: "", folder: shared("yorha.defaultFolder"), argv: agent.run });
-     const installed = this.agents.filter(a => a.installed);
-     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-@@ -96,5 +99,5 @@
+-    const installed = this.agents.filter(a => a.installed);
+-    const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
++    const startAgent = agent => {
++      if (agent.command) return run(agent.command);
++      if (space) run("tab.new", { space: space.id, argv: agent.run });
++      else run("space.new", { machine: "", folder: shared("yorha.defaultFolder"), argv: agent.run });
++    };
++    const agents = menuAgents(this.agents, this.harnesses, space?.machine);
++    const installed = agents.filter(a => a.installed);
++    const choices = this.failed ? installed : [...installed, ...agents.filter(a => !a.installed).slice(0, 2)];
+     return v_flex().min_h(0).w_full().h(Math.min(491, 167 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+       .id("new-menu").track_focus(this.handle)
+@@ -96,12 +108,12 @@
          startAgent(agent);
        })
 -      .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
 +      .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("yorha.newtab"), shortcut("tab.new")))
        .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
        .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
-@@ -103,5 +106,5 @@
-         .when(this.failed || this.agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not check installed agents" : "Checking installed agents…"))))
+         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,
+           () => startAgent(a), a.installed ? (i < 9 ? String(i + 1) : "") : "not installed", a.installed)))
+-        .when(this.failed || this.agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not check installed agents" : "Checking installed agents…"))))
++        .when(this.failed || agents.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child(this.failed ? "Could not check installed agents" : "Checking installed agents…"))))
        .child(div().h(1).mx(4).my(5).bg(t.border))
 -      .child(this.row("space", div().w(14).child("+"), "New space", () => run("space.new"), shortcut("space.new")))
 +      .child(this.row("space", div().w(14).child("+"), "New space", () => run("yorha.newspace"), shortcut("space.new")))

@@ -18,7 +18,7 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 | Ctrl+Shift+4 | Checkouts |
 | Ctrl+Shift+5 | Terminals |
 | Ctrl+Shift+6 | Browser and interactive visuals |
-| Ctrl+Shift+7 | Local chat, Pi coding sessions and video jobs |
+| Ctrl+Shift+7 | Local chat, Pi, optional Evil OpenCode and video jobs |
 | Ctrl+Shift+8 | Worktree cleanup preview |
 | Ctrl+Shift+9 | Remote access from a phone |
 | Ctrl+Shift+R | Deep review by link or number (Duel) |
@@ -71,18 +71,23 @@ For [Claude Remote Control](https://code.claude.com/docs/en/remote-control), typ
 * `yorha ask qwen "task"` or `yorha ask kimi < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Shorter is better with the 8,192-token context. These are small quantisations of Qwen4 35B-A3B and Kimi Linear 48B Instruct. Check the results.
 * `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a 16,384-token context, isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Environment credentials, personal MCP configuration and project extensions stay out. Files in the selected directory remain readable, so choose it carefully.
 * `yorha wan` and `yorha ltx` use the existing `Last-Click/animate` installation under the configured root. Use `--help` to pass a prompt, output, first frame, shape and frame count. LTX needs a first frame. Use a new MP4 filename.
+* **Evil OpenCode** is optional. When the separately installed `/usr/bin/evil-opencode` and llama.cpp are present, choose **+ → Evil OpenCode · local** or **Ctrl+Shift+7 → Evil OpenCode / Qwen4** or **Kimi**. The local + menu also recognises bundled Pi. Standalone and remote commands keep their own settings. Run `yorha harnesses` to inspect detected local agents.
 
-The local tools share one GPU lock. Exit Pi to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
+Use `yorha opencode qwen` for an interactive session, or `yorha opencode kimi "Read project/price.js and name the exported function"` for one task. Start in a trusted project. It appears read-only as `project/` beneath a clean working directory so the fork cannot automatically load project plugins or provider settings at startup. Files under that folder can be read, including secrets. Use a narrow folder. The wrapper starts with an empty home, exposes the selected local provider, disables sharing and keeps the UI server and model bridge inside a private network namespace. Type `/exit` to close it. Session history is temporary.
+
+The local tools share one GPU lock. Exit the coding agent to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
 
 ### Offline skills and MCP
 
 Pi lists the installed guides and servers on startup. It reads selected skills from the newest stable cached Codex plugins for coding standards, acceptance criteria and capsule verification. The local standards server reads individual rules from that same plugin and runs its existing comment scanner on one project file at a time. Run `yorha pi qwen "Use coding-standards. Call mcp__standards__comments on price.js and check the applicable rule with mcp__standards__rule."` Replace the filename with one from your repo. Add `--events` before the model for a JSON event stream containing task and tool data. Keep it private.
 
-With a local `/usr/bin/gitnexus` and a file-backed GitNexus index under the selected folder, Pi adds the exploration and impact guides if installed. Its private registry contains one repository named `workspace`. Only list_repos, context and impact are directly exposed. Treat results as potentially stale. Use file search and check the actual diff. Missing plugins or indexes reduce available tools. Plain chat and one-shot `ask` remain text only. Run tests, the full diff comment gate and any required independent review outside Pi.
+Evil OpenCode uses the same curated guides and local MCP servers. Ask it to load the coding-standards skill and use `standards_rule` and `standards_comments`. The latter takes a path such as `project/price.js`. Use `--events` before the model with a one-shot prompt to inspect tool events. Both coding agents use the same project memory lookup.
+
+With a local `/usr/bin/gitnexus` and a file-backed GitNexus index under the selected folder, the coding agents add the exploration and impact guides if installed. Their private registry contains one repository named `workspace`. Only list_repos, context and impact are allowed. Treat results as potentially stale. Use file search and check the actual diff. Missing plugins or indexes reduce available tools. Plain chat and one-shot `ask` remain text only. Run tests, the full diff comment gate and any required independent review outside these sessions.
 
 ### Project memory
 
-Use `/save NOTE`, `/recall QUERY`, `/list` or `/forget ID` in chat, or `yorha memory save|recall|list|forget` with the same arguments. Only explicit saves persist. Chat and one-shot Pi tasks retrieve matching notes. Interactive Pi starts with up to four recent notes. All worktrees of a repo share its memory. Outside Git the current directory is the project. Project scope filters results. It does not enforce access control.
+Use `/save NOTE`, `/recall QUERY`, `/list` or `/forget ID` in chat, or `yorha memory save|recall|list|forget` with the same arguments. Only explicit saves persist. Chat and one-shot coding tasks retrieve matching notes. Interactive Pi and Evil OpenCode start with up to four recent notes. All worktrees of a repo share its memory. Outside Git the current directory is the project. Project scope filters results. It does not enforce access control.
 
 The local BGE embedding model runs on CPU. PostgreSQL uses a dedicated Docker volume and container, both called `yorha-memory`, with no network or published port. Only a local socket inside the container accepts connections. Docker users can read the data. Keep secrets out. Stopping the container retains notes. The next lookup starts it on demand.
 

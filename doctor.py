@@ -10,7 +10,7 @@ import sys
 from install import CLONES
 from tools.models import BGE, MODELS
 
-FEATURES = ("links", "browser", "codex", "claude", "worktrees", "models", "pi", "memory", "video", "phone")
+FEATURES = ("links", "browser", "codex", "claude", "worktrees", "models", "pi", "opencode", "memory", "video", "phone")
 
 
 def executable(path):
@@ -64,9 +64,11 @@ def inventory(home, folder, duel):
     check("models", executable(data / "llama/llama-server"), "install the bundled llama.cpp runtime")
     for model in [MODELS["qwen"][1], MODELS["qwen"][1].replace("00001-", "00002-"), MODELS["kimi"][1]]:
         check("models", (data / "models" / model).is_file(), "missing " + model)
-    commands("pi", "bwrap", "rg")
-    check("pi", executable(Path("/usr/bin/node")), "provide /usr/bin/node")
+    for agent in ("pi", "opencode"):
+        for name in ("node", "bwrap", "rg"):
+            check(agent, executable(Path("/usr/bin") / name), f"provide /usr/bin/{name}")
     check("pi", executable(data / "pi/node_modules/.bin/pi"), "install the bundled Pi runtime")
+    check("opencode", executable(Path("/usr/bin/evil-opencode")), "optional fork requires /usr/bin/evil-opencode")
     commands("memory", "docker")
     check("memory", Path("/var/run/docker.sock").is_socket(), "check the local Docker socket")
     check("memory", executable(data / "llama/llama-server") and (data / "models" / BGE).is_file(),
@@ -88,7 +90,7 @@ def main():
     home = Path(os.getenv("HERDR_APP_HOME") or Path.home() / ".config/herdr-app").expanduser().resolve()
     checks = inventory(home, folder, args.duel_root is not None)
     required = {"desktop", "duel", *args.require}
-    if "pi" in required:
+    if required.intersection({"pi", "opencode"}):
         required.add("models")
     if args.json:
         print(json.dumps(checks))

@@ -117,6 +117,7 @@ class OnboardingTest(unittest.TestCase):
         (self.projects / ".codex/worktrees").mkdir(parents=True)
         self.assertEqual(diagnose("--require", "worktrees")[0], 0)
         self.assertEqual(diagnose("--require", "pi")[0], 1)
+        self.assertEqual(diagnose("--require", "opencode")[0], 1)
         (self.profile / "keys.json").unlink()
         self.assertEqual(diagnose()[0], 1)
         self.assertFalse((self.home / ".local").exists())

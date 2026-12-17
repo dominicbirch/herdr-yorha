@@ -64,7 +64,9 @@ const evidenceRules = [
 
 export const actions = {
   remote: ["Control from your phone", "Herdr connects to your live terminals over SSH. Codex controls the whole local server. In an open Claude session, type /rc."],
-  local: ["Run locally", "Chat with project memory or let Pi read this folder. GPU jobs run one at a time. Close Pi to free the GPU."],
+  local: ["Run locally", "Coding agents can read this folder. Close the session to free the GPU."],
+  pi: ["Pi   /   Local model", "Read-only project access. Close Pi to free the GPU."],
+  opencode: ["Evil OpenCode   /   Local model", "Read-only project access. Close OpenCode to free the GPU."],
   outline: ["Plan locally", "Use the issue title and identifier to draft an approach. No Linear access or code changes."],
   watch: ["Watch #review-queue", "Codex watches new Duel PRs while the session runs. Slack stays read-only."],
   review: ["Deep review", "Choose a reviewer to submit a formal GitHub review. Findings can lower an approval."],
@@ -73,7 +75,15 @@ export const actions = {
   statuses: ["Reconcile statuses", "Check all my open issues. Review one proposed list before any Linear status changes."],
 };
 
-export function choices(action, subject, channel) {
+function codingChoices(agent) {
+  const name = agent === "pi" ? "Pi" : "Evil OpenCode";
+  return [["qwen", "Qwen4"], ["kimi", "Kimi"]].map(([model, label]) => ({
+    label: name + "  /  " + label, detail: "Read only · local skills & MCP", tool: [agent, model],
+  }));
+}
+
+export function choices(action, subject, channel, harnesses = []) {
+  if (action === "pi" || action === "opencode") return codingChoices(action);
   if (action === "remote") {
     const terminal = /^t[0-9a-f]+$/.test(subject) ? [subject] : [];
     return [
@@ -93,10 +103,10 @@ export function choices(action, subject, channel) {
       { label: "Kimi Linear", detail: "48B-A3B  ·  chat & analysis", tool: ["chat", "kimi", ...prompt] },
     ];
     if (action === "local") rows.push(
-      { label: "Pi  /  Qwen4", detail: "Read only · local skills & MCP", tool: ["pi", "qwen"] },
-      { label: "Pi  /  Kimi", detail: "Read only · local skills & MCP", tool: ["pi", "kimi"] },
+      ...codingChoices("pi"),
       { label: "Wan 2.2", detail: "5B  ·  text or image → video", tool: ["wan"] },
       { label: "LTX-Video", detail: "2B  ·  image → video", tool: ["ltx"] },
+      ...(harnesses.includes("opencode") ? codingChoices("opencode") : []),
     );
     return rows;
   }
