@@ -9,11 +9,12 @@ import sys
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from browser import browser, preview, show
+from browser import attach, browser, preview, show, terminal_browser
 from harness import pi
 from cleanup import cleanup
 from memory import memory, project, setup
 from models import MODELS, complete, gpu
+from remote import REMOTE, remote
 
 
 def root():
@@ -111,8 +112,14 @@ def video(args):
 
 
 def main():
+    if Path(sys.argv[0]).name == "terminal-browser":
+        return terminal_browser(sys.argv[1:])
     parser = argparse.ArgumentParser(description="YoRHa · local tools for Herdr Desktop")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("attach").add_argument("terminal")
+    phone = commands.add_parser("remote")
+    phone.add_argument("operation", choices=[*REMOTE, "phone"])
+    phone.add_argument("terminal", nargs="?")
     for name in ["show", "pane"]:
         commands.add_parser(name).add_argument("page", nargs="?", default="")
     for name in ["tabs", "action"]:
@@ -122,6 +129,7 @@ def main():
     agent.add_argument("model", choices=MODELS)
     agent.add_argument("prompt", nargs="?", default="")
     agent.add_argument("--edit", action="store_true")
+    agent.add_argument("--events", action="store_true", help="Show Pi tool and response events")
     for name in ["ask", "chat"]:
         cmd = commands.add_parser(name)
         cmd.add_argument("model", choices=MODELS)
@@ -137,10 +145,14 @@ def main():
     mem.add_argument("action", choices=["setup", "save", "recall", "list", "forget"])
     mem.add_argument("text", nargs="?", default="")
     args = parser.parse_args()
-    if args.command == "cleanup":
+    if args.command == "remote":
+        remote(args.operation, args.terminal)
+    elif args.command == "attach":
+        attach(args.terminal)
+    elif args.command == "cleanup":
         cleanup(root(), args.list)
     elif args.command == "pi":
-        pi(args.model, args.prompt, args.edit)
+        pi(args.model, args.prompt, args.edit, args.events)
     elif args.command == "show":
         show(args.page)
     elif args.command == "pane":

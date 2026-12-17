@@ -87,7 +87,7 @@ def stage_layout(home, stage, wallpaper=None):
     (stage / path).write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n")
 
 
-def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper):
+def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, start_folder=None):
     mods = stage / "mods"
     for name, origin in CLONES.items():
         target = mods / name
@@ -105,12 +105,21 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper):
     tools = stage / "yorha-tools"
     tools.mkdir()
     for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py",
-                 "bridge.mjs", "start.html", "SKILL.md"):
+                 "bridge.mjs", "start.html", "knowledge.py", "standards_mcp.py", "remote.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
+    (tools / "yorha-local").mkdir()
+    shutil.copyfile(ROOT / "tools/SKILL.md", tools / "yorha-local/SKILL.md")
     (tools / "root.json").write_text(json.dumps(str(folder)) + "\n")
+    saved_start = home / "yorha-tools/start.json"
+    if start_folder is None and saved_start.is_file():
+        start_folder = json.loads(saved_start.read_text())
+    if start_folder:
+        start_folder = str(start_folder)
+        (tools / "start.json").write_text(json.dumps(start_folder) + "\n")
     icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
+        f"export const startFolder = {json.dumps(start_folder)};\n"
         f"export const reviewChannel = {json.dumps(channel)};\n"
         f"export const agentIcons = {json.dumps(icons)};\n"
     )
@@ -170,24 +179,34 @@ def install(home, stage, check):
 def tool_links(home, check):
     links = {
         Path.home() / ".local/bin/yorha": "yorha.py",
-        Path.home() / ".agents/skills/yorha-local/SKILL.md": "SKILL.md",
-        Path.home() / ".claude/skills/yorha-local/SKILL.md": "SKILL.md",
+        Path.home() / ".agents/skills/yorha-local": "yorha-local",
+        Path.home() / ".claude/skills/yorha-local": "yorha-local",
     }
+    browser = Path.home() / ".local/bin/terminal-browser"
+    if not (browser.exists() or browser.is_symlink() or shutil.which("terminal-browser")):
+        links[browser] = "yorha.py"
     for link, name in links.items():
         target = home / "yorha-tools" / name
         if link.is_symlink() and link.readlink() == target:
             continue
-        if link.exists() or link.is_symlink():
+        skill = link / "SKILL.md"
+        migrate = (name == "yorha-local" and not link.is_symlink() and skill.is_symlink()
+                   and skill.readlink() == home / "yorha-tools/SKILL.md" and list(link.iterdir()) == [skill])
+        if not migrate and (link.exists() or link.is_symlink()):
             raise ValueError(f"Refusing to replace {link}")
         print("Link:", link)
         if not check:
             link.parent.mkdir(parents=True, exist_ok=True)
+            if migrate:
+                skill.unlink()
+                link.rmdir()
             link.symlink_to(target)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--duel-root", type=Path, required=True)
+    parser.add_argument("--start-folder", type=Path, help="Open this local folder when YoRHa loads")
     parser.add_argument("--channel-id", default="")
     parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
     parser.add_argument("--claude-icon", type=Path, help="Local Claude desktop PNG for Claude Code")
@@ -196,13 +215,16 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     folder = args.duel_root.resolve(strict=True)
+    start = args.start_folder.expanduser().resolve(strict=True) if args.start_folder else None
+    if start and not start.is_dir():
+        parser.error("Choose an existing starting directory.")
     if not folder.is_dir() or (args.channel_id and not re.fullmatch(r"[CG][A-Z0-9]+", args.channel_id)):
         parser.error("Provide a directory and an optional Slack channel ID.")
     home = Path(os.environ.get("HERDR_APP_HOME", Path.home() / ".config/herdr-app")).resolve(strict=True)
     if args.link_tools:
         tool_links(home, True)
     with tempfile.TemporaryDirectory() as stage:
-        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper)
+        prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper, start)
         install(home, Path(stage), args.check)
         if args.link_tools and not args.check:
             tool_links(home, False)

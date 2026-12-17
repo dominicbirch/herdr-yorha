@@ -5,6 +5,10 @@ import { actions, choices, destination, watcherName } from "./tasks.js";
 import { reviewChannel } from "./local.js";
 
 export function openLauncher(action, subject = "") {
+  if (action === "remote") {
+    const pane = focused();
+    if (spaces().some(s => !s.machine && s.id === pane?.space)) subject = pane.terminal || "";
+  }
   openOverlay({ mod: "yorha", kind: "dialog", width: 560, props: { part: "launcher", action, subject } });
 }
 
@@ -36,7 +40,7 @@ export class Launcher {
     const { action, subject } = props();
     this.action = action;
     this.subject = subject;
-    this.folder = action === "local" || action === "outline" ? localFolder() : duelFolder();
+    this.folder = ["local", "outline", "remote"].includes(action) ? localFolder() : duelFolder();
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (action === "review") {

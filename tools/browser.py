@@ -1,9 +1,11 @@
+import argparse
 import html
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.parse import urlsplit
 
@@ -27,8 +29,7 @@ def target(value):
     return str(path)
 
 
-def terminal_map():
-    current = os.environ.get("HC_TERMINAL_ID")
+def local_tab(current):
     for space in json.loads(subprocess.check_output(["herdr-app", "ls"]))["spaces"]:
         if space["machine"]:
             continue
@@ -36,14 +37,49 @@ def terminal_map():
             terminals = {t["terminal"]: t["pane"] for t in tab["terminals"]}
             if current and terminals.get(current):
                 return terminals
-    raise ValueError("Run this inside a local Herdr Desktop terminal.")
+    raise ValueError("Herdr terminal not found. For a resumed Codex session, identify its terminal "
+                     "with hc ls --table, then run yorha attach TERMINAL. Never guess by focus.")
 
 
-def show(value):
-    pane = terminal_map()[os.environ["HC_TERMINAL_ID"]]
-    argv = ["/usr/bin/python3", str(START.with_name("yorha.py")), "pane", target(value)]
+def binding():
+    thread = os.environ.get("CODEX_THREAD_ID", "")
+    if thread and re.fullmatch(r"[0-9a-f-]{36}", thread):
+        return tty_file("thread" + thread.replace("-", ""))
+
+
+def identity(terminal):
+    info = json.loads(subprocess.check_output(["hc", "get", terminal]))
+    return [info["address"], info["created_ms"]]
+
+
+def attach(terminal):
+    path = binding()
+    if not path or not re.fullmatch(r"t[0-9a-f]+", terminal):
+        raise ValueError("Specify a local terminal ID from a resumed Codex thread.")
+    local_tab(terminal)
+    path.write_text(json.dumps({"origin": os.getenv("HC_TERMINAL_ID"), "target": identity(terminal)}))
+    print("This Codex thread is attached to", terminal)
+
+
+def terminal_map():
+    current = os.environ.get("HC_TERMINAL_ID")
+    path = binding()
+    if path and path.is_file():
+        saved = json.loads(path.read_text())
+        if saved["origin"] != current:
+            return current, local_tab(current)
+        current = saved["target"][0]
+        if identity(current) != saved["target"]:
+            raise ValueError("Bound terminal changed. Recheck hc ls --table and run yorha attach TERMINAL.")
+    return current, local_tab(current)
+
+
+def show(value, direction="right"):
+    current, terminals = terminal_map()
+    pane = terminals[current]
+    argv = ["/usr/bin/python3", "-I", str(START.with_name("yorha.py")), "pane", target(value)]
     subprocess.run(["herdr-app", "do", "pane.split", json.dumps(
-        {"pane": pane, "direction": "right", "argv": argv})], check=True)
+        {"pane": pane, "direction": direction, "argv": argv})], check=True)
 
 
 def preview(reply):
@@ -70,12 +106,34 @@ def tty_file(terminal):
     return folder / terminal
 
 
-def browser(command, args):
+def browser_env():
     if not BROWSER.is_file():
         raise ValueError("Install terminal-browser in the YoRHa data directory first.")
-    env = dict(os.environ, TERMINAL_BROWSER_NO_TELEMETRY="1", TERMINAL_BROWSER_PRESENT="patched",
-               TERMINAL_BROWSER_CONFIG_DIR=str(DATA / "browser-config"),
-               TERMINAL_BROWSER_APPDATA=str(DATA / "browser-data"))
+    return dict(os.environ, TERMINAL_BROWSER_NO_TELEMETRY="1", TERMINAL_BROWSER_PRESENT="patched",
+                TERMINAL_BROWSER_CONFIG_DIR=str(DATA / "browser-config"),
+                TERMINAL_BROWSER_APPDATA=str(DATA / "browser-data"))
+
+
+def nearby(env):
+    ttys = set()
+    for terminal in terminal_map()[1]:
+        handle = tty_file(terminal)
+        if handle.is_file():
+            ttys.add(handle.read_text())
+    result = subprocess.check_output([BROWSER, "ls", "--all", "--json"], env=env)
+    return [b for b in json.loads(result)["browsers"] if b["tty"] in ttys]
+
+
+def list_tabs(browsers):
+    if not browsers:
+        print("No browser in this Herdr tab. Run yorha show or press Ctrl+Shift+6.", file=sys.stderr)
+    for instance in browsers:
+        for tab in instance["tabs"]:
+            print(instance["key"], tab["id"], ascii(tab["title"]), ascii(tab["url"]))
+
+
+def browser(command, args):
+    env = browser_env()
     if command == "pane":
         page = target(args[0] if args else "")
         handle = tty_file(os.environ["HC_TERMINAL_ID"])
@@ -85,19 +143,59 @@ def browser(command, args):
         finally:
             handle.unlink(missing_ok=True)
         return
-    ttys = set()
-    for terminal in terminal_map():
-        handle = tty_file(terminal)
-        if handle.is_file():
-            ttys.add(handle.read_text())
-    result = subprocess.check_output([BROWSER, "ls", "--all", "--json"], env=env)
-    tabs = {(b["key"], str(tab["id"])): tab for b in json.loads(result)["browsers"]
-            if b["tty"] in ttys for tab in b["tabs"]}
+    browsers = nearby(env)
     if command == "tabs":
-        for (key, tab), info in tabs.items():
-            print(key, tab, ascii(info["title"]), ascii(info["url"]))
-        return
+        return list_tabs(browsers)
+    tabs = {(b["key"], str(tab["id"])) for b in browsers for tab in b["tabs"]}
     if len(args) < 3 or tuple(args[:2]) not in tabs:
         raise ValueError("Use yorha tabs to choose a browser and tab beside this terminal.")
     cmd = [BROWSER, "action", "--browser", args[0], "--tab", args[1]]
-    subprocess.run([*cmd, *(args[2:] if args[2:] == ["done"] else ["--", *args[2:]])], check=True, env=env)
+    action(cmd, args[2:], env)
+
+
+def action(cmd, args, env):
+    done = args == ["done"]
+    subprocess.run([*cmd, *(args if done else ["--", *args])], check=True, env=env,
+                   stdout=subprocess.DEVNULL if done else None)
+
+
+def terminal_browser(args):
+    env = browser_env()
+    if (not os.environ.get("HC_TERMINAL_ID") or "--help" in args or
+            args[:1] in (["--version"], ["help"])):
+        os.execve(BROWSER, [str(BROWSER), *args], env)
+    command = args.pop(0) if args and args[0] in ("open", "ls", "new-tab", "action") else "open"
+    parser = argparse.ArgumentParser(prog="terminal-browser " + command)
+    if command == "ls":
+        parser.add_argument("--json", action="store_true")
+        options = parser.parse_args(args)
+        browsers = nearby(env)
+        return print(json.dumps({"browsers": browsers})) if options.json else list_tabs(browsers)
+    if command != "action":
+        parser.add_argument("url", nargs="?", default="")
+    if command == "open":
+        parser.add_argument("--split", choices=["right", "down"], default="right")
+        options = parser.parse_args(args)
+        return show(options.url, options.split)
+    parser.add_argument("--browser")
+    if command == "action":
+        parser.add_argument("--tab")
+        parser.add_argument("--follow", action="store_true")
+        parser.add_argument("steps", nargs="+")
+    options = parser.parse_args(args)
+    matches = [b for b in nearby(env) if not options.browser or b["key"] == options.browser]
+    if not matches and command == "new-tab" and not options.browser:
+        return show(options.url)
+    if len(matches) != 1:
+        raise ValueError("Select a browser in this Herdr tab with --browser from terminal-browser ls.")
+    instance, = matches
+    cmd = [BROWSER, command, "--browser", instance["key"]]
+    if command == "new-tab":
+        return subprocess.run([*cmd, target(options.url)], env=env, check=True)
+    if options.tab:
+        if not any(str(t["id"]) == options.tab for t in instance["tabs"]):
+            raise ValueError("Unknown tab for this browser.")
+        cmd.extend(["--tab", options.tab])
+    if options.follow:
+        cmd.append("--follow")
+    action(cmd, options.steps, env)

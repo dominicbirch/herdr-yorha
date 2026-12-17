@@ -148,7 +148,7 @@ class ToolTest(unittest.TestCase):
     def test_agent_preview_only_targets_the_calling_local_pane(self):
         tab = {"terminals": [{"terminal": "t1", "pane": "p1"}]}
         data = {"spaces": [{"machine": "", "tabs": [tab]}]}
-        with (patch.dict(os.environ, HC_TERMINAL_ID="t1"),
+        with (patch.dict(os.environ, HC_TERMINAL_ID="t1", CODEX_THREAD_ID=""),
               patch.object(browser.subprocess, "check_output", side_effect=lambda *a: json.dumps(data)),
               patch.object(browser.subprocess, "run") as run):
             browser.show("http://localhost:3000")

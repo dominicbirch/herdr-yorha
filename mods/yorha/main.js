@@ -32,7 +32,8 @@ import {
 } from "./ui.js";
 import { workBoard, repoList } from "./work.js";
 import { reviews } from "./reviews.js";
-import { defaultFolder } from "./local.js";
+import { defaultFolder, startFolder } from "./local.js";
+import { startup } from "./tasks.js";
 import { Launcher, localTool, openLauncher } from "./launcher.js";
 import { agentBoard } from "./agents.js";
 
@@ -151,6 +152,7 @@ function nav(view) {
   strip.child(fill());
   strip.child(button("browser", "Browser", () => localTool("Browser", ["pane"])).tooltip("Browser and visuals   Ctrl + Shift + 6"));
   strip.child(button("local", "Local…", () => openLauncher("local")).tooltip("Delegate locally   Ctrl + Shift + 7"));
+  strip.child(button("remote", "Remote…", () => openLauncher("remote")).tooltip("Phone access   Ctrl + Shift + 9"));
   if (canLaunch()) {
     for (const [id, label] of [
       ["codex", "Codex"],
@@ -200,6 +202,10 @@ export default class YoRHa extends View {
     if (checking()) return;
     if (this.nav) {
       if (!shared("yorha.defaultFolder")) setShared("yorha.defaultFolder", defaultFolder);
+      if (startFolder) cx.timer.after(250, () => {
+        const command = startup(spaces(), startFolder);
+        if (command) run(...command);
+      });
       cx.spawn(async (cx) => {
         for (;;) {
           const key = await nextCommand();
@@ -207,7 +213,7 @@ export default class YoRHa extends View {
           else if (key === "duel") newSpace("");
           else if (key === "newtab") newTab();
           else if (key === "browser") localTool("Browser", ["pane"]);
-          else if (key === "local") openLauncher("local");
+          else if (key === "local" || key === "remote") openLauncher(key);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
           else if (["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
           else if (Object.keys(pages).includes(key)) visit(key);

@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { choices, destination } from "../mods/yorha/tasks.js";
+import { choices, destination, startup } from "../mods/yorha/tasks.js";
+
+test("per-machine start folder only reuses matching local spaces", () => {
+  const remote = { id: "other", machine: "remote", folder: "/laptop" };
+  const here = { id: "here", machine: "", folder: "/laptop" };
+  assert.equal(startup([here], null), undefined);
+  assert.equal(startup([{ ...here, active: true }], "/laptop"), undefined);
+  assert.deepEqual(startup([remote, here], "/laptop"), ["space.select", { id: "here" }]);
+  assert.deepEqual(startup([remote], "/laptop"), ["space.new", { machine: "", folder: "/laptop" }]);
+});
+
+test("remote launcher only forwards a local terminal ID to phone instructions", () => {
+  assert.deepEqual(choices("remote", "t1f").map(c => c.tool), [
+    ["remote", "phone", "t1f"], ["remote", "enable"], ["remote", "pair"],
+    ["remote", "disable"], ["remote", "claude"],
+  ]);
+  assert.deepEqual(choices("remote", "machine/t3")[0].tool, ["remote", "phone"]);
+});
 
 test("offline delegation keeps tool commands separate from normal agent sessions", () => {
   assert.deepEqual(choices("local").map(r => r.tool), [

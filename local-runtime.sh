@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if (( $# > 1 )) || [[ $# == 1 && $1 != --browser-only ]]; then
+    echo "Usage: bash local-runtime.sh [--browser-only]" >&2
+    exit 2
+fi
 umask 077
 data="$HOME/.local/share/herdr-yorha"
 mkdir -p "$data/models"
@@ -28,6 +32,9 @@ export TERMINAL_BROWSER_NO_TELEMETRY=1 TERMINAL_BROWSER_CONFIG_DIR="$data/browse
 for opt in telemetry.usage telemetry.crashReports updates.check; do
     browser/bin/terminal-browser config set "$opt" off
 done
+if [[ ${1:-} == --browser-only ]]; then
+    exit 0
+fi
 
 if [[ ! -d llama ]]; then
     base=https://github.com/ggml-org/llama.cpp/releases/download/b13435

@@ -3,9 +3,11 @@ name: yorha-local
 description: Use inside Herdr Desktop when Dominic wants an in-pane browser, an interactive chart or HTML visual, a local model task, local project memory, or a Wan or LTX clip. Also use on explicit requests for YoRHa local tools.
 ---
 
-Use `~/.local/bin/yorha`. Check `HC_TERMINAL_ID` before using the browser. These commands target Herdr Desktop on this machine. Respect the user's current scope and permissions.
+Use `~/.local/bin/yorha` in Herdr Desktop. Use normal host permissions for browser commands, which need the desktop socket and browser profile. Respect the user's current scope and permissions.
 
 ## Browser and visuals
+
+Start with `yorha tabs`. Browsers are scoped to the calling Herdr tab. If Codex resumed with a stale HC_TERMINAL_ID, identify this exact session in `hc ls --table` and confirm its title and location with `hc get TERMINAL` before running `yorha attach TERMINAL`. If ambiguous, ask. Never guess from focus or take over another session's browser. For the terminal-browser skill in Herdr use `terminal-browser open URL --split right`, `terminal-browser ls` and `terminal-browser action --tab ID -- snapshot`.
 
 For an interactive visual, write a standalone HTML document in a fresh local folder with inline CSS, JavaScript and data. Keep it offline, use textContent for data labels and preview it using `yorha show /absolute/path.html`. Open a requested web or localhost page with `yorha show URL`. This creates a real browser beside this terminal.
 
@@ -14,7 +16,7 @@ Use `yorha tabs` for the browser keys and tab IDs attached to this Herdr tab. Ma
 ## Delegate locally
 
 * In the intended project, pipe a focused task and any relevant text to `yorha ask qwen` or `yorha ask kimi` (12,000 characters max). These run offline and return text. Check their answers.
-* For an offline file-aware task, run `yorha pi qwen 'task'` or `yorha pi kimi 'task'`. This exposes the current directory read-only. For authorised edits, first create a dedicated clean linked worktree, then run `yorha pi --edit qwen 'task'` at its root. Review and test changes yourself. No other checkout is writable. Avoid passing secrets or live customer data.
+* For an offline file-aware task, run `yorha pi qwen 'task'` or `yorha pi kimi 'task'`. This exposes the current directory read-only. Check the startup list of installed guides and local MCP servers. For code, ask Pi to use coding-standards and its rule and comment tools. For authorised edits, first create a dedicated clean linked worktree, then run `yorha pi --edit qwen 'task'` at its root. Review and test changes yourself. No other checkout is writable. Avoid passing secrets or live customer data.
 * For requested video generation, use `yorha wan --prompt 'motion' --output /new/clip.mp4` with optional `--image /path/frame.png`. `yorha ltx` needs the first frame. Use `--help` for shapes and durations. Verify the output. GPU tasks are serial. Never fall back to a paid or hosted model.
 
 ## Memory and cleanup

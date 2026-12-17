@@ -90,12 +90,12 @@ def embed(text):
 
 
 @contextmanager
-def language_model(model):
+def language_model(model, context=8192):
     title, filename = MODELS[model]
     with gpu():
         print(title + " · offline · loading and thinking…", file=sys.stderr, flush=True)
         with server(filename, ["--lazy-mode", "on", "--fit-target", "1536", "--reasoning", "off",
-                               "-c", "8192", "-b", "512", "-ub", "256"]) as path:
+                               "-c", str(context), "-b", "512", "-ub", "256"]) as path:
             yield path
 
 

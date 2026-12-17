@@ -12,6 +12,7 @@ A personal Linux layout for working across local checkouts, Linear and GitHub. O
 | Ctrl+Shift+6 | Browser and interactive visuals |
 | Ctrl+Shift+7 | Local chat, Pi coding sessions and video jobs |
 | Ctrl+Shift+8 | Worktree cleanup preview |
+| Ctrl+Shift+9 | Remote access from a phone |
 | Ctrl+Shift+R | Deep review by link or number |
 | Ctrl+Shift+Y | Watch #review-queue |
 | Ctrl+Shift+P | Command palette |
@@ -44,16 +45,32 @@ Search across providers, session names, branches, folders and spaces. Filter by 
 
 Ask a new Codex or Claude session to use **yorha-local** to create a standalone interactive HTML visual or inspect a page. Both agents can use `yorha show ./chart.html`, `yorha tabs` and `yorha action KEY ID snapshot`. The helper targets browsers in the calling Herdr tab. Browser windows share the local YoRHa browser profile. Use only trusted pages and files. The underlying browser has local automation access, so avoid sensitive logins. Use your usual browser extension when an existing signed-in profile is needed.
 
+If the command is available, `terminal-browser open ./chart.html --split right`, `terminal-browser ls`, `terminal-browser new-tab URL`, `terminal-browser action --tab ID -- snapshot` and `terminal-browser action --tab ID done` work from the desktop. The adapter supports right and down splits. Use full HTTP(S) URLs. It leaves an existing browser executable alone. For a resumed Codex thread with a stale terminal ID, match the title and space using `hc ls --table` and `hc get ID`, then use `yorha attach ID` inside that thread. Verify with `yorha tabs`. Bindings are local to the thread and runtime directory. Each Herdr tab needs its own preview.
+
+## Remote access
+
+**Remote… → Herdr for Android** shows the [official Android app](https://play.google.com/store/apps/details?id=dev.herdr.app), Tailscale status and SSH instructions. [Herdr mobile](https://herdr.dev/mobile/) operates current terminals through herdr-core. Enable Tailscale on the phone and add the host and user shown on the computer. This requires [SSH access under your tailnet policy](https://tailscale.com/docs/features/tailscale-ssh). If already configured and stopped, type `CONNECT` in the local prompt to run `tailscale up` with existing settings. This reconnects the whole machine. The launcher never enables SSH or changes ACLs.
+
+Alternatively use a trusted SSH client and run `~/.local/bin/hc`. Choose a terminal, or run `~/.local/bin/hc attach --observe ID` to watch and omit `--observe` to type. Detach with Ctrl+\. An attached client can interact with a live shell, including approving prompts.
+
+For [Claude Remote Control](https://code.claude.com/docs/en/remote-control), type `/rc` in an existing session or choose a new one in the menu. The optional [Codex controls](https://learn.chatgpt.com/docs/developer-commands?surface=cli) target the managed server, persist enable/disable across starts and require confirmation. A pairing code is sensitive. [Mobile setup requirements](https://learn.chatgpt.com/docs/remote-connections) vary by client. Use Herdr over SSH for reliable access to the actual Linux terminals.
+
 ## Local delegation
 
 **Local…** runs independently of the cloud agent settings. **My work → Plan locally** passes an issue identifier and title to local chat. The normal Delegate action is unchanged.
 
 * `yorha chat qwen` or `yorha chat kimi` starts local chat. Use `/file PATH` to attach a small text file to the next question. Ask for a fenced HTML block and type `/preview` to open it as a sandboxed visual. Previews stay in the local data directory. Use `/reset` to clear the conversation.
 * `yorha ask qwen "task"` or `yorha ask kimi < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Shorter is better with the 8,192-token context. These are small quantisations of Qwen4 35B-A3B and Kimi Linear 48B Instruct. Check the results.
-* `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) in a Bubblewrap sandbox with only loopback networking, a private connection to llama.cpp and read-only access to the current project directory. Start in the intended folder. `yorha pi --edit qwen "task"` additionally permits writing in a clean, dedicated linked worktree. Pi gets no shell tool, host credentials from the environment, project extensions or MCP servers. Supply relevant project instructions in the task. Review the diff yourself.
+* `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a 16,384-token context, isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Environment credentials, personal MCP configuration and project extensions stay out. Files in the selected directory remain readable, so choose it carefully.
 * `yorha wan` and `yorha ltx` use the existing `Last-Click/animate` installation under the configured root. Use `--help` to pass a prompt, output, first frame, shape and frame count. LTX needs a first frame. Use a new MP4 filename.
 
 The local tools share one GPU lock. Exit Pi to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
+
+### Offline skills and MCP
+
+Pi lists the installed guides and servers on startup. It reads selected skills from the newest stable cached Codex plugins for coding standards, acceptance criteria and capsule verification. The local standards server reads individual rules from that same plugin and runs its existing comment scanner on one project file at a time. Run `yorha pi qwen "Use coding-standards. Call mcp__standards__comments on price.js and check the applicable rule with mcp__standards__rule."` Replace the filename with one from your repo. Add `--events` before the model for a JSON event stream containing task and tool data. Keep it private.
+
+With a local `/usr/bin/gitnexus` and a file-backed GitNexus index under the selected folder, Pi adds the exploration and impact guides if installed. Its private registry contains one repository named `workspace`. Only list_repos, context and impact are directly exposed. Treat results as potentially stale. Use file search and check the actual diff. Missing plugins or indexes reduce available tools. Plain chat and one-shot `ask` remain text only. Run tests, the full diff comment gate and any required independent review outside Pi.
 
 ### Project memory
 
@@ -68,6 +85,20 @@ The local BGE embedding model runs on CPU. PostgreSQL uses a dedicated Docker vo
 The scan checks locks, local operations, recent activity, reflogs, ignored and untracked files, hidden index entries, Herdr folders, terminal locations and visible local process paths. Some process paths are private. Check for open editors and inactive sessions yourself. Choose individual numbers and type `REMOVE` to confirm. Each checkout is rechecked before normal Git removal. Branches stay intact. No force, pruning or blanket deletion.
 
 ## Install or update
+
+### Another Linux machine
+
+Clone the private source with `gh repo clone dominicbirch/herdr-yorha`. Follow the prerequisites below and launch Herdr Desktop once. Use its own paths on each machine. For a browser-only setup on x86-64 Linux, run the following in the checkout after replacing both example paths.
+
+```sh
+bash local-runtime.sh --browser-only
+python3 install.py --duel-root ~/code/Duel --start-folder ~/projects --link-tools --check
+python3 install.py --duel-root ~/code/Duel --start-folder ~/projects --link-tools
+```
+
+Choose YoRHa in Herdr Desktop. The optional start folder is local to this installation and is reused on updates. Loading the navigation mod, including a hot reload, selects a matching local space or opens one there. The Duel root still drives the work boards and cleanup. To revert, remove only `yorha-tools/start.json` from the desktop profile and rerun the installer without the start flag. Use separate agent sign-ins and plugin installs on the laptop. Wallpaper, icons, browser profiles, weights, video studio, saved sessions and pgvector data do not travel with this repo. The browser-only installer skips the models, Pi and database.
+
+### Desktop prerequisites
 
 Tested with Herdr Desktop 0.1.21. Launch Herdr Desktop once to populate its stock files. Install Python 3.10+, GNU patch, Fish, Git, authenticated GitHub CLI, Codex and Claude Code. Enable deep-review in both CLIs, Slack in Codex and Linear in both. The My work board reads `LINEAR_API_KEY` from the environment or Fish. Keep credentials outside this checkout.
 
@@ -97,7 +128,7 @@ python3 install.py --duel-root /path/to/code/Duel --link-tools
 ~/.local/bin/yorha memory setup
 ```
 
-Include the same channel flag as other installs. The runtime lives under `~/.local/share/herdr-yorha`. Video weights and the studio remain separate. The optional `--link-tools` flag links the CLI in `~/.local/bin` and the skill in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only those links to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
+Include the same channel flag as other installs. The runtime lives under `~/.local/share/herdr-yorha`. Video weights and the studio remain separate. The optional `--link-tools` flag links `yorha` and, when absent, `terminal-browser` in `~/.local/bin`. It links the skill directory in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only links created by this installer to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
 
 ## Check locally
 
