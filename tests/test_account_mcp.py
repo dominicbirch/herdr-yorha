@@ -8,20 +8,21 @@ from account_mcp import CodexApp, Datadog
 
 
 class AccountMcpTest(unittest.TestCase):
-    def test_tools_are_scoped_to_one_selected_app_and_schema_is_loaded_on_demand(self):
-        app = CodexApp.__new__(CodexApp)
-        app.app, app.thread, app.folder = "slack", None, "/tmp"
-        entries = {"slack.search": {"inputSchema": {"type": "object"}, "description": "Find messages"},
-                   "linear.edit": {"inputSchema": {"type": "object"}}}
-        app.request = Mock(side_effect=[{"data": [{"name": "codex_apps", "tools": entries}]},
-                                        {"thread": {"id": "test"}}, {"content": [], "structuredContent": None, "isError": None}])
-        self.assertEqual([t["name"] for t in app.list_tools()], ["find", "call"])
-        self.assertIn("inputSchema", app.call("find", {"query": "search"})["content"][0]["text"])
-        with self.assertRaises(ValueError):
-            app.call("call", {"name": "linear.edit", "arguments": {}})
-        self.assertEqual(app.call("call", {"name": "search", "arguments": {"query": "fixture"}}), {"content": []})
-        app.request.assert_called_with("mcpServer/tool/call", {"server": "codex_apps", "threadId": "test",
-                                       "tool": "slack.search", "arguments": {"query": "fixture"}})
+    def test_only_verified_native_tools_are_listed_and_callable(self):
+        for app_name, native, upstream in (("linear", "list_issues", "linear.list_issues"),
+                                           ("slack", "search_channels", "slack.slack_search_channels")):
+            with self.subTest(app=app_name), patch("subprocess.Popen") as start:
+                app = CodexApp(app_name, None)
+                self.assertEqual([t["name"] for t in app.list_tools()], [native])
+                with self.assertRaises(ValueError):
+                    app.call("call", {"name": "save_issue"})
+                start.assert_not_called()
+                app.thread = "test"
+                app.request = Mock(return_value={"content": [], "structuredContent": None, "isError": None})
+                args = {"query": "fixture"} if app_name == "linear" else {"keywords": ["fixture"]}
+                self.assertEqual(app.call(native, args), {"content": []})
+                app.request.assert_called_once_with("mcpServer/tool/call", {"server": "codex_apps", "threadId": "test",
+                                                    "tool": upstream, "arguments": {**args, "limit": 10}})
 
     def test_datadog_filters_cannot_change_the_cli_operation(self):
         with patch("subprocess.run", return_value=Mock(returncode=0, stdout=b"[]")) as run:

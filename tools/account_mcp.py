@@ -18,22 +18,37 @@ def result(value):
     return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
 
 
+ACCOUNT_TOOLS = {
+    "linear": tool("list_issues", "List Linear issues, optionally filtered by a search query.",
+                   {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
+    "slack": tool("search_channels", "Search Slack channels by keyword.",
+                  {"keywords": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                   "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["keywords"]),
+    "datadog": tool("list_monitors", "List up to 20 Datadog monitors, optionally filtered by name.",
+                    {"name": {"type": "string"}}),
+}
+
+
 class CodexApp:
     def __init__(self, app, stack):
         if app not in ("slack", "linear"):
             raise ValueError("Unsupported Codex app")
         self.app = app
-        self.folder = stack.enter_context(tempfile.TemporaryDirectory())
+        self.stack = stack
+        self.thread = None
+
+    def connect(self):
+        self.folder = self.stack.enter_context(tempfile.TemporaryDirectory())
         self.process = subprocess.Popen(["codex", "app-server", "--listen", "stdio://"], cwd=self.folder,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                         text=True)
-        stack.callback(self.close)
+        self.stack.callback(self.close)
         self.sequence = 0
         self.request("initialize", {"clientInfo": {"name": "yorha", "version": "1"},
                                     "capabilities": {"experimentalApi": True}})
         self.send({"method": "initialized", "params": {}})
-        self.thread = None
-        self.tools = {}
+        self.thread = self.request("thread/start", {"cwd": self.folder, "ephemeral": True, "sandbox": "read-only",
+                                                    "approvalPolicy": "never"})["thread"]["id"]
 
     def close(self):
         self.process.terminate()
@@ -64,52 +79,35 @@ class CodexApp:
         raise ValueError("Codex app server disconnected.")
 
     def list_tools(self):
-        page = self.request("mcpServerStatus/list", {"serverName": "codex_apps", "detail": "toolsAndAuthOnly"})
-        prefix = self.app + "."
-        self.tools = {name.removeprefix(prefix): entry for server in page["data"] if server["name"] == "codex_apps"
-                      for name, entry in server["tools"].items() if name.startswith(prefix)}
-        if not self.tools:
-            raise ValueError(f"Connect the {self.app} app in Codex and reopen the session.")
-        names = ", ".join(sorted(self.tools))
-        return [tool("find", f"Find {self.app} tools or get an exact tool's input schema. Available: {names}",
-                     {"query": {"type": "string"}}, ["query"]),
-                tool("call", f"Call a selected {self.app} tool. Use find to check its exact input schema.",
-                     {"name": {"type": "string"}, "arguments": {"type": "object"}}, ["name", "arguments"])]
+        return [ACCOUNT_TOOLS[self.app]]
 
     def call(self, name, args):
-        if name == "find":
-            query = args["query"].lower()
-            if query in self.tools:
-                entry = self.tools[query]
-                return result({k: entry[k] for k in ("name", "description", "inputSchema") if k in entry})
-            return result([key for key, value in sorted(self.tools.items())
-                           if query in key.lower() or query in value.get("description", "").lower()])
-        if name != "call" or args["name"] not in self.tools or not isinstance(args["arguments"], dict):
-            raise ValueError("Choose a tool from this session's selected app.")
+        definition = ACCOUNT_TOOLS[self.app]
+        if name != definition["name"] or not isinstance(args, dict):
+            raise ValueError("Unknown tool for the selected app.")
+        if set(args) - definition["inputSchema"]["properties"].keys():
+            raise ValueError("Unknown tool argument.")
+        limit = args.get("limit", 10)
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise ValueError("Choose a limit between 1 and 20.")
         if self.thread is None:
-            self.thread = self.request("thread/start", {"cwd": self.folder, "ephemeral": True, "sandbox": "read-only",
-                                                        "approvalPolicy": "never"})["thread"]["id"]
+            self.connect()
+        upstream = "linear.list_issues" if self.app == "linear" else "slack.slack_search_channels"
         response = self.request("mcpServer/tool/call", {"server": "codex_apps", "threadId": self.thread,
-                            "tool": self.app + "." + args["name"], "arguments": args["arguments"]})
+                                "tool": upstream, "arguments": {**args, "limit": limit}})
         return {key: value for key, value in response.items() if value is not None}
 
 
 class Datadog:
     def list_tools(self):
-        return [tool("list_monitors", "List up to 20 Datadog monitors, optionally filtered by name.",
-                     {"name": {"type": "string"}}),
-                tool("search_logs", "Find up to ten matching Datadog logs from the past hour.",
-                     {"query": {"type": "string"}}, ["query"])]
+        return [ACCOUNT_TOOLS["datadog"]]
 
     def call(self, name, args):
-        if name == "list_monitors":
-            command = ["monitors", "list", "--limit", "20"]
-            if args.get("name"):
-                command.append("--name=" + args["name"])
-        elif name == "search_logs":
-            command = ["logs", "search", "--limit", "10", "--from", "1h", "--query=" + args["query"]]
-        else:
-            raise ValueError("Unknown Datadog tool")
+        if name != "list_monitors" or not isinstance(args, dict) or set(args) - {"name"}:
+            raise ValueError("Unknown Datadog tool or argument.")
+        command = ["monitors", "list", "--limit", "20"]
+        if args.get("name"):
+            command.append("--name=" + args["name"])
         response = subprocess.run(["pup", "--read-only", "--no-agent", "--no-envelope", "--output", "json",
                                    *command], capture_output=True, timeout=45)
         if response.returncode:
