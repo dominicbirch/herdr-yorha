@@ -28,6 +28,8 @@ Desktop 0.1.21 and Core 0.1.23 ran in a separate home, Core session and virtual 
 
 A three-terminal tab kept its complete split tree. Reopening the test desktop preserved terminal IDs, process IDs, and a shell variable set before the move. The work profile update preserved existing spaces, tabs and terminals. Same-machine remote routing and layout conflicts have automated tests. The interactive test used local terminals.
 
+On the same desktop version, the X11 cursor image over the active tab’s × and the pane controls matched the default arrow. The tab title and pane header kept the grab cursor. A press on × with a six-pixel slip closed the tab. Dragging from × to the sidebar did nothing. Tab reordering, moving tabs and individual panes between spaces, closing a split and cancelling the last-tab confirmation all passed in the disposable profile.
+
 ## Names and on-call shortcuts · 18 Dec 2026
 
 An isolated desktop exercised tab and pane renames and the Rename button on Agents. A local Codex app server and Claude Agent SDK saved titles on synthetic sessions. The Codex test repeated the rename with a stale terminal title. Tests cover process reuse, ambiguous matches and stale labels.

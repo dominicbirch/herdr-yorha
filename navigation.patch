@@ -153,14 +153,22 @@
 +          if (from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
            else run("tab.select", { id: c.id });
          })
-@@ -326,5 +334,5 @@
+@@ -295,5 +303,6 @@
+         .when(!squeeze && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+         .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+-        .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover(s => s.text_color(ink))
++        .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().p(6).mx(-6).rounded(5)
++          .cursor_default().text_color(closeInk ?? t.dim).hover(s => s.bg(t.input).text_color(t.foreground))
+           .accessibility_label("Close tab").tooltip("Close tab")
+           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+@@ -326,5 +335,5 @@
          .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
          .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
 -        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "sheet-tabs", kind: "popup", width: 220,
 +        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "yorha-tabs", kind: "popup", width: 220,
            height: Math.min(310, hidden.length * 31 + 10), props: { hidden } }))
          .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`));
-@@ -367,5 +375,5 @@
+@@ -367,5 +376,5 @@
        .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
        .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
 -        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
@@ -396,13 +404,16 @@
 +import { tabLabel } from "./names.js";
 
  function icon(p, size, color) {
-@@ -44,4 +45,5 @@
+@@ -42,6 +43,8 @@
+       .p(3)
+       .rounded(4)
++      .cursor_default()
        .text_color(t.dim)
        .hover((s) => s.bg(t.hover).text_color(t.foreground))
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
        .on_click((_e, cx) => {
          cx.stop_propagation();
-@@ -61,5 +63,7 @@
+@@ -61,5 +64,7 @@
      // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
      const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
 -    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
@@ -411,7 +422,7 @@
 +      ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
      const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
      const st = p.status;
-@@ -73,4 +77,7 @@
+@@ -73,4 +78,7 @@
        .text_size(12.5)
        .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
 +      .when(Boolean(p.terminal), el => el.cursor_grab().on_mouse_down("left", () => {
@@ -419,7 +430,7 @@
 +      }))
        .on_click(() => run("pane.focus", { pane }))
        .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
-@@ -79,4 +86,5 @@
+@@ -79,4 +87,5 @@
          .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
          .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
 +        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
