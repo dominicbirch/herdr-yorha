@@ -22,6 +22,7 @@ class HostMcpTest(unittest.TestCase):
         (home / ".claude.json").write_text(json.dumps({
             "mcpServers": {"same": {"command": "d"}, "off": {"command": "e"}},
             "projects": {str(Path.cwd()): {"disabledMcpServers": ["off"]}}}))
+        self.enterContext(patch("shutil.which", return_value=None))
         self.assertEqual(set(host_mcp.server_catalog()), {"codex/same", "claude/same"})
         with patch("builtins.input", return_value="2"):
             self.assertEqual(list(host_mcp.choose_servers([], True)), ["codex/same"])

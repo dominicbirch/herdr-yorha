@@ -55,6 +55,11 @@ def server_catalog():
             key = source + "/" + name
             if re.fullmatch(r"[\w./-]+", key) and (server.get("command") or server.get("url")):
                 catalog[key] = (server, root)
+    for client, app in (("codex", "linear"), ("codex", "slack"), ("pup", "datadog")):
+        if shutil.which(client):
+            key = ("codex-apps" if client == "codex" else client) + "/" + app
+            catalog[key] = ({"command": sys.executable, "args": ["-IB", str(Path(__file__).with_name("account_mcp.py")), app],
+                             "env_vars": ["DBUS_SESSION_BUS_ADDRESS", "XDG_STATE_HOME", "CODEX_HOME", "DD_SITE"]}, None)
     return catalog
 
 

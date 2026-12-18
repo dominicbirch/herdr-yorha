@@ -9,6 +9,34 @@ from knowledge import configure, resources
 
 
 class ConfiguredSkillsTest(unittest.TestCase):
+    def test_named_skills_and_only_communication_preferences_reach_both_harnesses(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(Path, "home", return_value=home))
+        self.enterContext(patch.dict("os.environ", XDG_CONFIG_HOME=str(home / ".config")))
+        for relative in (".agents/skills/cute-slack", ".codex/skills/cute-slack", ".codex/skills/output-theme",
+                         ".claude/skills/linear-issue-standards"):
+            path = home / relative
+            path.mkdir(parents=True)
+            (path / "SKILL.md").write_text("guide")
+        preferences = home / ".config/engineering-plugins/config.toml"
+        preferences.parent.mkdir(parents=True)
+        preferences.write_text('[communication]\ntheme="nier-automata"\n[private]\nvalue="fixture"')
+        for pi in (False, True):
+            config = home / str(pi)
+            config.mkdir()
+            mounts, flags = [], []
+            if pi:
+                configure(home, config, mounts, flags)
+                paths = flags
+            else:
+                _, skills, _ = resources(home, config, mounts)
+                paths = skills.values()
+            for name in ("output-theme", "cute-slack", "linear-issue-standards"):
+                self.assertIn("/guides/installed/" + name, paths)
+            self.assertIn(home / ".codex/skills/cute-slack", mounts)
+            self.assertNotIn(preferences, mounts)
+            self.assertEqual((config / "communication.toml").read_text(), '[communication]\ntheme = "nier-automata"\n')
+
     def test_both_harnesses_receive_user_and_enabled_plugin_guides(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(Path, "home", return_value=home))

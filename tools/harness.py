@@ -98,7 +98,7 @@ def opencode_config(model, servers):
     }
     mcp = {}
     for name, server in servers.items():
-        mcp[name] = {"type": "local", "command": [server["command"], *server["args"]],
+        mcp[name] = {"type": "local", **({"timeout": 60000} if name.startswith("host") else {}), "command": [server["command"], *server["args"]],
                      "environment": server.get("env", {})}
     return {
         "$schema": "https://opencode.ai/config.json",
@@ -107,7 +107,8 @@ def opencode_config(model, servers):
         "autoupdate": False, "share": "disabled", "snapshot": False, "lsp": False, "formatter": False,
         "instructions": ["/config/instructions.md"], "mcp": mcp,
         "permission": {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow",
-                       "external_directory": {"*": "deny", "/guides/*": "allow"},
+                       "external_directory": {"*": "deny", "/guides/*": "allow",
+                                              "/home/.config/engineering-plugins/config.toml": "allow"},
                        "skill": "allow", "standards_rule": "allow", "standards_comments": "allow",
                        **{name + "_*": "allow" for name in servers if name.startswith("host")},
                        "gitnexus_list_repos": "allow", "gitnexus_context": "allow", "gitnexus_impact": "allow"},

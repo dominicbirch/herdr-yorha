@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -55,7 +56,10 @@ def installed_skills():
                 continue
             name = entry.parent.name
             if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
-                guides.setdefault(name, directory)
+                if name in ("cute-slack", "output-theme") and root == home / ".codex/skills":
+                    guides[name] = directory
+                else:
+                    guides.setdefault(name, directory)
     return guides
 
 
@@ -68,7 +72,14 @@ def configured_guides(config, mounts, skills):
         if name in skills:
             continue
         target = "/guides/installed/" + name
+        if name == "datadog-navigator" and directory.parent.name == "skills":
+            references = directory.parents[1] / "references"
+            if references.is_dir():
+                target = "/guides/datadog-observability/skills/" + name
+                mounts.extend(["--ro-bind", references, "/guides/datadog-observability/references"])
         mounts.extend(["--ro-bind", directory, target])
+        if name in ("cute-slack", "output-theme", "linear-issue-standards", "customer-story", "datadog-navigator"):
+            skills[name] = target
         entries.append(f"- {name}  {target}/SKILL.md")
     if entries:
         (catalog / "SKILL.md").write_text("---\nname: installed-skills\ndescription: Find a configured Claude or Codex skill by name or task.\n---\n"
@@ -136,9 +147,24 @@ def resources(folder, config, mounts, project="/workspace"):
             skills[name] = "/guides/" + name
 
     count = configured_guides(config, mounts, skills)
+    if "output-theme" in skills:
+        source = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "engineering-plugins/config.toml"
+        preferences = settings(source).get("communication", {})
+        lines = [f"{key} = {json.dumps(preferences[key])}" for key in ("theme", "art", "intensity", "profanity")
+                 if isinstance(preferences.get(key), str)]
+        if lines:
+            theme = config / "communication.toml"
+            theme.write_text("[communication]\n" + "\n".join(lines) + "\n")
+            mounts.extend(["--ro-bind", theme, "/home/.config/engineering-plugins/config.toml"])
+        instructions.append("Use output-theme for informal replies.")
+    if "cute-slack" in skills:
+        instructions.append("Use cute-slack for internal Slack drafts. Sending requires explicit authorization.")
+    if "linear-issue-standards" in skills:
+        instructions.append("Read linear-issue-standards before creating or editing Linear issues. "
+                            "After a milestone state change, check its customer-story obligation.")
     if count:
         instructions.append(f"Find {count} configured Claude and Codex skills in /guides/installed-skills/SKILL.md.")
-    print("Skills ·", ", ".join(skills) or "none", " / MCP ·", ", ".join(servers) or "none", file=sys.stderr)
+    print("Skills ·", ", ".join(skills) or "none", " / built-in MCP ·", ", ".join(servers) or "none", file=sys.stderr)
     return "\n".join(instructions), skills, servers
 
 
