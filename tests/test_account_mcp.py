@@ -14,12 +14,12 @@ class AccountMcpTest(unittest.TestCase):
         entries = {"slack.search": {"inputSchema": {"type": "object"}, "description": "Find messages"},
                    "linear.edit": {"inputSchema": {"type": "object"}}}
         app.request = Mock(side_effect=[{"data": [{"name": "codex_apps", "tools": entries}]},
-                                        {"thread": {"id": "test"}}, {"content": []}])
+                                        {"thread": {"id": "test"}}, {"content": [], "structuredContent": None, "isError": None}])
         self.assertEqual([t["name"] for t in app.list_tools()], ["find", "call"])
         self.assertIn("inputSchema", app.call("find", {"query": "search"})["content"][0]["text"])
         with self.assertRaises(ValueError):
             app.call("call", {"name": "linear.edit", "arguments": {}})
-        app.call("call", {"name": "search", "arguments": {"query": "fixture"}})
+        self.assertEqual(app.call("call", {"name": "search", "arguments": {"query": "fixture"}}), {"content": []})
         app.request.assert_called_with("mcpServer/tool/call", {"server": "codex_apps", "threadId": "test",
                                        "tool": "slack.search", "arguments": {"query": "fixture"}})
 
@@ -29,5 +29,7 @@ class AccountMcpTest(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertIn("--read-only", args)
             self.assertEqual(args[-1], "--name=--site=elsewhere")
+            run.return_value = Mock(returncode=0, stdout=b"", stderr=b"No monitors found matching the specified criteria.\n")
+            self.assertEqual(Datadog().call("list_monitors", {})["content"][0]["text"], "[]")
             with self.assertRaises(ValueError):
                 Datadog().call("api", {})

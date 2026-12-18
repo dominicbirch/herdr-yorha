@@ -89,8 +89,9 @@ class CodexApp:
         if self.thread is None:
             self.thread = self.request("thread/start", {"cwd": self.folder, "ephemeral": True, "sandbox": "read-only",
                                                         "approvalPolicy": "never"})["thread"]["id"]
-        return self.request("mcpServer/tool/call", {"server": "codex_apps", "threadId": self.thread,
+        response = self.request("mcpServer/tool/call", {"server": "codex_apps", "threadId": self.thread,
                             "tool": self.app + "." + args["name"], "arguments": args["arguments"]})
+        return {key: value for key, value in response.items() if value is not None}
 
 
 class Datadog:
@@ -113,6 +114,8 @@ class Datadog:
                                    *command], capture_output=True, timeout=45)
         if response.returncode:
             raise ValueError("Datadog request failed. Check pup auth status and query permissions on the host.")
+        if not response.stdout.strip() and name == "list_monitors" and response.stderr.strip() == b"No monitors found matching the specified criteria.":
+            return result([])
         return result(json.loads(response.stdout))
 
 
