@@ -81,7 +81,7 @@ class OnboardingTest(unittest.TestCase):
                 env={"HOME": str(self.home)}, timeout=5))
 
         self.assertEqual([repo["repo"] for repo in query("repos")], ["inside"])
-        for action in ("linear", "review-target", "reviews"):
+        for action in ("linear", "linear-detail", "linear-states", "linear-status", "review-target", "reviews"):
             self.assertEqual(query(action), {"error": "Action unavailable for this profile."})
 
     def test_personal_cleanup_excludes_sibling_git_registrations(self):

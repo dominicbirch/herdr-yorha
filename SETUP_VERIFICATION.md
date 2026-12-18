@@ -36,6 +36,12 @@ An isolated desktop exercised tab and pane renames and the Rename button on Agen
 
 Stand-in clients captured health, telemetry and manual page tasks. A simulated open page triggered one background investigation over repeated polls. Ctrl+C stopped the watcher. These exercises did not run a production investigation or verify an uninterrupted hour of agent sampling.
 
+## My work status and details · 18 Dec 2026
+
+On an isolated desktop with synthetic Linear responses, a card status click opened the team menu and a card body click opened the issue. The detail view rendered labels, formatted text, authors, timestamps and replies. Loading older comments retained the first page. A narrow window moved checkout and PR links below the discussion.
+
+Mouse and keyboard selection updated the sample issue. Escape and selecting the current status sent no change. A stale workflow prevented a write. An unconfirmed save showed a warning and a completed issue left the open board. Live checks covered read queries only.
+
 ## V2 review
 
 All eleven sections appear in order, including the executable installer interface. The seven metadata fields, canonical format link, separators, exact example, parameter values and observable acceptance criteria are present. The four creation tests pass because a recipient can perform an isolated personal install, recover from documented problems, distinguish account and network boundaries and resolve setup decisions that used to require the original operator.

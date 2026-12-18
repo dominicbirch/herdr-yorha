@@ -46,11 +46,15 @@ Select a PR and click **Deep review…**, or paste a GitHub URL or `owner/repo#1
 
 ## My work
 
+Click a status badge on an issue card or in the detail view to see the team’s workflow. Select a different status to save it directly to Linear. Arrow keys and Enter also work. Escape or a click outside cancels. The helper rechecks your assignment, team and current status before writing. A successful change moves the issue to the appropriate lane. Completed and cancelled issues leave the open board. Mark duplicates in Linear so you can link the original.
+
+Click the rest of the card to see the labels, description and latest 25 comments, including replies. Use **Load older comments** for more. Details load on demand. Embedded images appear as links. Use **Open Linear** for the original attachments.
+
 * Open an issue and select **Delegate** to implement and test locally in a dedicated worktree. The prompt leaves publication and Linear changes to you.
 * **Post-release evidence** checks assigned released work and reports verification gaps.
 * **Reconcile statuses** checks all assigned open issues. Review the proposed changes in the session before approving any updates. The agent is asked to recheck each issue and verify every approved status change.
 
-These actions offer Codex and Claude Code with their normal model settings. Sweeps read current Linear data across all pages independently of board filters. The instructions guide interactive agents and inherit their normal permissions. No background service or scheduled job is installed.
+The three agent actions offer Codex and Claude Code with their normal model settings. Sweeps read current Linear data across all pages independently of board filters. The instructions guide interactive agents and inherit their normal permissions. No background service or scheduled job is installed.
 
 ## Agents
 

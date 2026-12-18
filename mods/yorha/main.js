@@ -34,7 +34,8 @@ import {
   text,
   visit,
 } from "./ui.js";
-import { workBoard, repoList } from "./work.js";
+import { loadDetail, workBoard, repoList } from "./work.js";
+import { StatusMenu } from "./status.js";
 import { reviews } from "./reviews.js";
 import { defaultFolder, duelEnabled, startFolder } from "./local.js";
 import { startup } from "./tasks.js";
@@ -187,6 +188,10 @@ function nav(view) {
 
 export default class YoRHa extends View {
   init(_props, cx) {
+    if (duelEnabled && props()?.part === "status") {
+      this.statusMenu = new StatusMenu(cx);
+      return;
+    }
     if (props()?.part === "launcher") {
       this.launcher = new Launcher(cx);
       return;
@@ -248,7 +253,9 @@ export default class YoRHa extends View {
 
   refresh(key, cx, history = [""]) {
     if (checking() || this.busy[key]) return;
+    if (key === "linear" && this.pickingStatus) return;
     this.busy[key] = true;
+    if (key === "linear" && this.issue) loadDetail(this, cx);
     this.errors[key] = "";
     cx.spawn(async (cx) => {
       try {
@@ -386,7 +393,12 @@ export default class YoRHa extends View {
     }
   }
 
+  async close() {
+    this.statusMenu?.close();
+  }
+
   render(cx) {
+    if (this.statusMenu) return this.statusMenu.render();
     if (this.launcher) return this.launcher.render();
     if (this.nav && !checking()) this.syncNames();
     return (this.nav ? nav(this) : this.board(cx)).on_size_change((size, cx) => {

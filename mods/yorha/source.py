@@ -18,8 +18,8 @@ query MyWork($after: String) {
       filter: {state: {type: {nin: ["completed","canceled","duplicate"]}}}) {
       pageInfo {hasNextPage endCursor}
       nodes {
-        identifier title url priority dueDate branchName updatedAt
-        state {name type} team {key} project {name}
+        id identifier title url priority dueDate branchName updatedAt
+        state {id name type color} team {id key} project {name}
         cycle {number startsAt endsAt}
         attachments(first: 20) {nodes {url}}
       }
@@ -29,25 +29,68 @@ query MyWork($after: String) {
 """
 
 
+DETAIL_QUERY = """
+query IssueDetail($id: String!, $comments: String, $labels: String) {
+  viewer {id}
+  issue(id: $id) {
+    id archivedAt assignee {id} description
+    labels(first: 100, after: $labels) {
+      nodes {id name color}
+      pageInfo {hasNextPage endCursor}
+    }
+    comments(first: 25, after: $comments, orderBy: createdAt) {
+      nodes {
+        id body createdAt user {displayName} botActor {name}
+        parent {id user {displayName}}
+      }
+      pageInfo {hasNextPage endCursor}
+    }
+  }
+}
+"""
+
+WORKFLOW_QUERY = """
+query IssueWorkflow($id: String!, $after: String) {
+  viewer {id}
+  issue(id: $id) {
+    id archivedAt assignee {id} state {id}
+    team {
+      id
+      states(first: 100, after: $after) {
+        pageInfo {hasNextPage endCursor}
+        nodes {id name type position color}
+      }
+    }
+  }
+}
+"""
+
+CHANGE_STATUS = """
+mutation ChangeStatus($id: String!, $state: String!) {
+  issueUpdate(id: $id, input: {stateId: $state}) {
+    success issue {id state {id name type color}}
+  }
+}
+"""
+
+
+def linear_request(query, **variables):
+    body = json.dumps({"query": query, "variables": variables}).encode()
+    req = urllib.request.Request("https://api.linear.app/graphql", data=body, headers={
+        "Content-Type": "application/json", "Authorization": os.environ["LINEAR_API_KEY"]
+    })
+    with urllib.request.urlopen(req, timeout=12) as response:
+        payload = json.load(response)
+    if payload.get("errors"):
+        raise ValueError("Linear could not complete this request. Check your access.")
+    return payload["data"]
+
+
 def my_work():
-    if not os.getenv("LINEAR_API_KEY"):
-        if "--fish" in sys.argv:
-            raise ValueError("Linear credentials unavailable. Check the Fish environment.")
-        os.execv("/usr/bin/fish", [
-            "fish", "-c", 'exec /usr/bin/python3 -I "$argv[1]" "$argv[2]" linear --fish', __file__, DUEL,
-        ])
     issues = []
     after = None
     while True:
-        body = json.dumps({"query": LINEAR_QUERY, "variables": {"after": after}}).encode()
-        req = urllib.request.Request("https://api.linear.app/graphql", data=body, headers={
-            "Content-Type": "application/json", "Authorization": os.environ["LINEAR_API_KEY"]
-        })
-        with urllib.request.urlopen(req, timeout=12) as response:
-            payload = json.load(response)
-        if payload.get("errors"):
-            raise ValueError("Linear could not return all assignments. Retry or check access.")
-        page = payload["data"]["viewer"]["assignedIssues"]
+        page = linear_request(LINEAR_QUERY, after=after)["viewer"]["assignedIssues"]
         for issue in page["nodes"]:
             issue["prs"] = [item["url"] for item in issue.pop("attachments")["nodes"]
                             if re.fullmatch(r"https://github.com/[\w.-]+/[\w.-]+/pull/\d+", item["url"])]
@@ -55,6 +98,60 @@ def my_work():
         if not page["pageInfo"]["hasNextPage"]:
             return issues
         after = page["pageInfo"]["endCursor"]
+
+
+def assigned_issue(data, issue_id):
+    issue = data["issue"]
+    if (not issue or issue["id"] != issue_id or issue["archivedAt"] or
+            (issue["assignee"] or {}).get("id") != data["viewer"]["id"]):
+        raise ValueError("Issue no longer available in My work. Refresh your assignments.")
+    return issue
+
+
+def issue_detail(issue_id, comments=None):
+    labels = []
+    after = None
+    while True:
+        data = linear_request(DETAIL_QUERY, id=issue_id, comments=comments, labels=after)
+        issue = assigned_issue(data, issue_id)
+        labels.extend(issue["labels"]["nodes"])
+        info = issue["labels"]["pageInfo"]
+        if not info["hasNextPage"]:
+            break
+        after = info["endCursor"]
+    page = issue["comments"]
+    return {"description": issue["description"], "labels": labels, "comments": page["nodes"],
+            "older": page["pageInfo"]["endCursor"] if page["pageInfo"]["hasNextPage"] else None}
+
+
+def issue_states(issue_id, team_id, current):
+    order = ("triage", "backlog", "unstarted", "started", "completed", "canceled")
+    states = []
+    after = None
+    while True:
+        data = linear_request(WORKFLOW_QUERY, id=issue_id, after=after)
+        issue = assigned_issue(data, issue_id)
+        if issue["team"]["id"] != team_id or issue["state"]["id"] != current:
+            raise ValueError("This issue changed in Linear. Refresh My work and choose again.")
+        page = issue["team"]["states"]
+        states.extend(s for s in page["nodes"] if s["type"] in order)
+        if not page["pageInfo"]["hasNextPage"]:
+            return sorted(states, key=lambda s: (order.index(s["type"]), s["position"]))
+        after = page["pageInfo"]["endCursor"]
+
+
+def change_status(issue_id, team_id, current, target):
+    states = issue_states(issue_id, team_id, current)
+    if target == current or not any(s["id"] == target for s in states):
+        raise ValueError("Choose a different status from this team’s workflow.")
+    unconfirmed = "Could not confirm the update. Check Linear and your write access before retrying."
+    try:
+        result = linear_request(CHANGE_STATUS, id=issue_id, state=target)["issueUpdate"]
+        if result["success"] and result["issue"]["id"] == issue_id and result["issue"]["state"]["id"] == target:
+            return result["issue"]["state"]
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(unconfirmed) from error
+    raise ValueError(unconfirmed)
 
 
 REVIEW_QUERY = """
@@ -243,6 +340,17 @@ def worktree(repo, branch, base="", expected=""):
     return dict(repo=root.name, path=str(dest), ref=branch, base=base, sha=sha)
 
 
+def linear_credentials(args):
+    if args and args[-1] == "--fish":
+        args.pop()
+        if not os.getenv("LINEAR_API_KEY"):
+            raise ValueError("Linear credentials unavailable. Check the Fish environment.")
+    elif not os.getenv("LINEAR_API_KEY"):
+        os.execv("/usr/bin/fish", [
+            "fish", "-c", 'exec /usr/bin/python3 -I $argv --fish', __file__, *sys.argv[1:],
+        ])
+
+
 if __name__ == "__main__":
     try:
         folder, action, *args = sys.argv[1:]
@@ -250,11 +358,15 @@ if __name__ == "__main__":
         TASKS = (DUEL.parent if DUEL_ENABLED else DUEL) / ".codex/worktrees"
         actions = {"repos": checkouts, "worktree": worktree}
         if DUEL_ENABLED:
-            actions.update({"linear": my_work, "reviews": reviews, "review-target": review_target})
+            actions.update({"reviews": reviews, "review-target": review_target})
+            linear = {"linear": my_work, "linear-detail": issue_detail,
+                      "linear-states": issue_states, "linear-status": change_status}
+            if action in linear:
+                linear_credentials(args)
+                actions[action] = linear[action]
         if action not in actions:
             raise ValueError("Action unavailable for this profile.")
-        read = actions[action]
-        print(json.dumps(read(*([] if action == "linear" else args))))
+        print(json.dumps(actions[action](*args)))
     except urllib.error.HTTPError as error:
         print(json.dumps({"error": f"Linear returned HTTP {error.code}. Check your access and retry."}))
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, json.JSONDecodeError):

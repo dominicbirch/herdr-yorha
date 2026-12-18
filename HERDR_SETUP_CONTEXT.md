@@ -95,6 +95,8 @@ After selecting YoRHa, run `herdr-app status`. If the layout is different, selec
 
 For the authorised Duel work profile, replace `--project-root` with `--duel-root` throughout and use the organisation checkout directory. `--channel-id` optionally pins the Slack queue to its identifier. Repeat it on each update. Put `.codex/worktrees` beside that directory. Provide `/usr/bin/gh` for GitHub requests, `/usr/bin/fish` for the alternate environment lookup and `/usr/bin/xdg-open` for links. Check `gh auth status` privately. The board reads `LINEAR_API_KEY` from its environment or Fish. Check presence only. Install the organisation’s deep-review plugin and Linear access in both agent clients, and Slack access in Codex for the watcher. Without access, record a blocked integration. Do not request colleagues’ credentials.
 
+My work loads the issue description, labels and discussion when you open a card. The status picker uses the same local Linear credential. A new selection writes directly to Linear and needs issue update permission. For setup verification, open the picker and dismiss it with Escape. Use synthetic issues for save tests.
+
 ### 3. Install the browser if selected
 
 A desktop install links the browser command but supplies no browser engine. For the personal desktop with browser, finish the recipe in the same Bash shell on x86-64 Linux with curl, tar and sha256sum.
@@ -180,6 +182,7 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Lineage:**
 
+- 18 Dec 2026 — Added My work issue details, direct status updates and read-only setup verification.
 - 18 Dec 2026 — Added local session naming dependencies, work profile on-call setup and safe verification.
 - 18 Dec 2026 — Added the pane header mod and a live check for moving tabs and terminals between spaces.
 - 17 Dec 2026 — Added mandatory isolation for local inference, embeddings and video, with a live check for new hosts.
