@@ -23,6 +23,9 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 | Ctrl+Shift+9 | Remote access from a phone |
 | Ctrl+Shift+R | Deep review by link or number (Duel) |
 | Ctrl+Shift+Y | Watch #review-queue (Duel) |
+| Ctrl+Shift+H | On call, with a choice of Codex or Claude (Duel) |
+| Ctrl+Shift+I | Focus the page field in On call (Duel) |
+| Ctrl+Shift+M | Watch telemetry with Codex for one hour (Duel) |
 | Ctrl+Shift+P | Command palette |
 | Ctrl+Shift+K | Space and session picker |
 
@@ -52,6 +55,23 @@ These actions offer Codex and Claude Code with their normal model settings. Swee
 ## Agents
 
 Search across providers, session names, branches, folders and spaces. Filter by status or use **Peek** and **Focus** on an individual session. The list puts blocked sessions first. **Done** is Herdr's unread completion signal and changes to **Idle** when seen. It says nothing about whether a task passed verification.
+
+### Naming sessions
+
+Double-click a tab, rename a terminal or use **Agents → Rename**. A terminal name takes precedence. Renaming a single-pane tab replaces that override. In a tab with multiple agents, name each terminal separately to keep the shared group name. The tab strip, sidebar, picker and Agents board use these names.
+
+For a running local session, YoRHa also updates the saved [Codex thread](https://developers.openai.com/codex/app-server/) or [Claude Code session](https://code.claude.com/docs/en/agent-sdk/typescript#renamesession). The terminal itself can keep showing an older title until resumed. Opening a tab, moving it or clearing a label does not rewrite history. Remote names stay in Herdr. If Herdr reports that it cannot verify the session, use `/rename` in that terminal.
+
+## On call
+
+The work profile has an **On call…** menu for both providers.
+
+- **Platform health** requests one production ops-watch check across all brands, including baseline gaps.
+- **Watch telemetry** asks the agent to sample every ten minutes for an hour. Keep the session open. It compares anomalies to deployed code and proposes fixes with evidence, source locations and regression tests. **Agents → Watch telemetry** starts Codex in one click.
+- **Investigate a page** accepts a Datadog EU page URL, number or UUID. Leave it empty to identify your active page. The agent drafts a response in the terminal.
+- **Watch my pages** checks Datadog about once a minute for 12 hours. It opens a background investigation in the chosen provider for open pages listing you as a responder. It groups simultaneous pages, handles each ID once per run and warns if opening a tab could not be confirmed. Restarting will pick up still-open pages again. The watcher uses your assignments, without checking rota times. Start it when your shift begins.
+
+Keep official paging enabled, the machine awake and Herdr open. Ctrl+C stops the watcher. Investigations already launched remain in their tabs. The watcher makes read-only queries. Launched agents inherit your normal client permissions and are instructed to investigate read-only. You handle acknowledgement, communication, mitigation and resolution.
 
 ## Browser and interactive visuals
 
@@ -139,6 +159,15 @@ Choose YoRHa in Herdr Desktop. The optional start folder is local to this instal
 
 Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
 
+For optional session naming, use Linux with readable local process information. Codex needs the system Python package `websocket-client` (Arch `python-websocket-client`), the local app-server control socket, thread writer locks and the supported local state schema. Claude needs Node.js and its session registry. Install the SDK locally with the following command.
+
+```sh
+npm install --prefix "$HOME/.local/share/herdr-yorha/names" --ignore-scripts --no-fund --no-audit --omit=optional --legacy-peer-deps --no-save @anthropic-ai/claude-agent-sdk@0.3.352
+python3 -B doctor.py --require names
+```
+
+The combined check covers both providers. Local Codex rename receipts under `~/.cache/herdr-yorha/names` store the thread ID and hashes of the process identity and saved name so a stale terminal title can be recognised after reload.
+
 ### Duel work profile
 
 Use this profile only for an authorised work installation. Install Fish, xdg-utils, authenticated GitHub CLI, Codex and Claude Code. Enable deep-review in both clients, Slack in Codex and Linear in both. The My work board reads `LINEAR_API_KEY` from the environment or Fish. Keep credentials outside this checkout.
@@ -148,7 +177,9 @@ python3 install.py --duel-root /path/to/code/Duel --check
 python3 install.py --duel-root /path/to/code/Duel
 ```
 
-Pass `--channel-id` with the Slack channel ID to pin the watcher to that channel on each install. Otherwise it uses the name. Herdr's saved `yorha.defaultFolder` takes precedence over the initial folder. Keep task worktrees under the sibling `.codex/worktrees` directory. Use `HERDR_APP_HOME` to target another desktop profile.
+For On call, enable `ops-watch` in both clients, authenticate the Datadog EU `pup` CLI and verify `pup --read-only --no-agent auth status`. Page watch matches the global Git author name to one active Datadog user. To choose explicitly, set `YORHA_DD_USER_ID` to your own Datadog user UUID in Herdr’s environment. Install `notify-send` for optional desktop alerts.
+
+Pass `--channel-id` with the Slack channel ID to pin the review watcher to that channel on each install. Otherwise it uses the name. Herdr's saved `yorha.defaultFolder` takes precedence over the initial folder. Keep task worktrees under the sibling `.codex/worktrees` directory. Use `HERDR_APP_HOME` to target another desktop profile.
 
 The installer builds the six navigation mods from Herdr's local copies and `navigation.patch`, checks all seven mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
 

@@ -2,9 +2,13 @@ import { View, div } from "gpui-kit";
 import { InputState } from "gpui-base";
 import {
   agents,
+  appHome,
   checking,
+  exec,
   focused,
   nextCommand,
+  notify,
+  panes,
   props,
   run,
   setShared,
@@ -34,8 +38,9 @@ import { workBoard, repoList } from "./work.js";
 import { reviews } from "./reviews.js";
 import { defaultFolder, duelEnabled, startFolder } from "./local.js";
 import { startup } from "./tasks.js";
-import { Launcher, localTool, openLauncher } from "./launcher.js";
+import { Launcher, localTool, openLauncher, watchTelemetry } from "./launcher.js";
 import { agentBoard } from "./agents.js";
+import { nameChanges, nameSnapshot } from "./names.js";
 
 const pages = {
   work: "My work",
@@ -155,6 +160,7 @@ function nav(view) {
     );
   });
   strip.child(fill());
+  if (duelEnabled) strip.child(button("oncall", "On call…", () => openLauncher("oncall")).tooltip("Health and pages   Ctrl + Shift + H"));
   strip.child(button("browser", "Browser", () => localTool("Browser", ["pane"])).tooltip("Browser and visuals   Ctrl + Shift + 6"));
   strip.child(button("local", "Local…", () => openLauncher("local")).tooltip("Delegate locally   Ctrl + Shift + 7"));
   strip.child(button("remote", "Remote…", () => openLauncher("remote")).tooltip("Phone access   Ctrl + Shift + 9"));
@@ -223,6 +229,8 @@ export default class YoRHa extends View {
           else if (key === "browser") localTool("Browser", ["pane"]);
           else if (["local", "remote", "pi", "opencode"].includes(key)) openLauncher(key);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
+          else if (duelEnabled && key === "telemetry") watchTelemetry();
+          else if (duelEnabled && ["oncall", "incident"].includes(key)) openLauncher("oncall", key === "incident" ? "focus" : "");
           else if (duelEnabled && ["review", "watch", "evidence", "statuses"].includes(key)) openLauncher(key);
           else if (visiblePages.some(([id]) => id === key)) visit(key);
           cx.notify();
@@ -358,8 +366,29 @@ export default class YoRHa extends View {
     );
   }
 
+  syncNames() {
+    const current = nameSnapshot(spaces(), panes(), agents());
+    const changes = nameChanges(this.names, current);
+    this.names = current;
+    for (const change of changes) {
+      if (change.command) {
+        run(change.command, change.args);
+        continue;
+      }
+      this.renames = (this.renames || Promise.resolve()).then(async () => {
+        const result = await exec("/usr/bin/python3", ["-I", appHome() + "/yorha-tools/names.py", JSON.stringify(change)]);
+        if (result.code) throw new Error(result.stderr.trim());
+      }).catch(() => notify({
+        title: "Renamed in Herdr only",
+        body: "Could not verify the saved session for " + change.terminal + ". Use /rename in that session.",
+        level: "warning",
+      }));
+    }
+  }
+
   render(cx) {
     if (this.launcher) return this.launcher.render();
+    if (this.nav && !checking()) this.syncNames();
     return (this.nav ? nav(this) : this.board(cx)).on_size_change((size, cx) => {
       const width = Math.floor(size.width / (settings().zoom || 1));
       if (width && width !== this.width) {

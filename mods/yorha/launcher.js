@@ -4,6 +4,13 @@ import { localHarnesses } from "./harnesses.js";
 import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
 import { actions, choices, destination, watcherName } from "./tasks.js";
 import { duelEnabled, reviewChannel } from "./local.js";
+import { onCallTask, workflows } from "./oncall.js";
+
+export function watchTelemetry() {
+  if (!duelEnabled) return;
+  visit("terminal");
+  run(...destination(spaces(), duelFolder(), onCallTask("telemetry", "codex")));
+}
 
 export function openLauncher(action, subject = "") {
   if (!duelEnabled && !["remote", "local", "pi", "opencode"].includes(action)) return;
@@ -49,6 +56,11 @@ export class Launcher {
     });
     this.handle = cx.focus_handle();
     this.handle.focus();
+    if (action === "oncall") {
+      this.page = InputState.new({ placeholder: "Optional Datadog page number, UUID or URL" });
+      this.page.on("change", (_, cx) => { this.error = ""; cx.notify(); });
+      if (subject) this.page.focus();
+    }
     if (action === "review") {
       this.input = InputState.new({ value: subject, placeholder: "GitHub PR URL, repo#123 or mono number" });
       this.input.on("submit", (_, cx) => this.lookup(cx));
@@ -91,7 +103,7 @@ export class Launcher {
     if (this.started) return;
     if (this.input && (!this.target || this.target !== reviewedTarget || this.input.value().trim() !== this.checkedValue)) return;
     const watcher = this.action === "watch" && activeWatcher();
-    if (!watcher && !choice.task && !choice.tool) return;
+    if (!watcher && !choice.task && !choice.tool && this.action !== "oncall") return;
     this.started = true;
     closeOverlay(props().overlay);
     if (choice.tool) return localTool(choice.label, choice.tool, this.folder);
@@ -100,8 +112,33 @@ export class Launcher {
     else run(...destination(spaces(), duelFolder(), choice));
   }
 
+  onCall(t) {
+    const launch = (action, provider, cx) => {
+      try {
+        this.start(onCallTask(action, provider, this.page.value(), appHome()));
+      } catch (err) {
+        this.error = err.message;
+        cx.notify();
+      }
+    };
+    return col(14).id("on-call").track_focus(this.handle).w_full().p(20).bg(t.popover)
+      .on_key_down(e => { if (e.key === "escape") closeOverlay(props().overlay); })
+      .child(row().child(text("On call", 21).font_semibold()).child(fill())
+        .child(button("cancel", "Esc  ·  Cancel", () => closeOverlay(props().overlay))))
+      .child(text("Datadog EU  /  Read-only investigations. You handle acknowledgement.", 13, t.muted))
+      .children(workflows.map(([key, title, hint]) =>
+        row(7).h(56).px(10).rounded(5).bg(t.surface)
+          .child(col(4).flex_1().child(text(title, 14).font_medium()).child(text(hint, 12, t.muted)))
+          .children(["codex", "claude"].map(app =>
+            button(key + "-" + app, app === "codex" ? "Codex" : "Claude", (_, cx) => launch(key, app, cx))))))
+      .child(field(this.page, 510))
+      .when(!!this.error, el => el.child(text(this.error, 12, t.blocked)))
+      .child(text("Page watch checks every minute. Keep this machine awake. Ctrl+C stops it.", 12, t.dim));
+  }
+
   render() {
     const t = theme(), pr = this.target;
+    if (this.action === "oncall") return this.onCall(t);
     const [title, summary] = actions[this.action];
     const watcher = this.action === "watch" && activeWatcher();
     const rows = watcher

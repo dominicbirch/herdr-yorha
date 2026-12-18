@@ -28,6 +28,12 @@ Desktop 0.1.21 and Core 0.1.23 ran in a separate home, Core session and virtual 
 
 A three-terminal tab kept its complete split tree. Reopening the test desktop preserved terminal IDs, process IDs, and a shell variable set before the move. The work profile update preserved existing spaces, tabs and terminals. Same-machine remote routing and layout conflicts have automated tests. The interactive test used local terminals.
 
+## Names and on-call shortcuts · 18 Dec 2026
+
+An isolated desktop exercised tab and pane renames and the Rename button on Agents. A local Codex app server and Claude Agent SDK saved titles on synthetic sessions. The Codex test repeated the rename with a stale terminal title. Tests cover process reuse, ambiguous matches and stale labels.
+
+Stand-in clients captured health, telemetry and manual page tasks. A simulated open page triggered one background investigation over repeated polls. Ctrl+C stopped the watcher. These exercises did not run a production investigation or verify an uninterrupted hour of agent sampling.
+
 ## V2 review
 
 All eleven sections appear in order, including the executable installer interface. The seven metadata fields, canonical format link, separators, exact example, parameter values and observable acceptance criteria are present. The four creation tests pass because a recipient can perform an isolated personal install, recover from documented problems, distinguish account and network boundaries and resolve setup decisions that used to require the original operator.

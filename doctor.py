@@ -1,5 +1,6 @@
 """Read-only inventory for a YoRHa installation. Never contacts an account or starts a service."""
 import argparse
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,8 @@ import sys
 from install import CLONES
 from tools.models import BGE, MODELS, QWEN_SHARDS
 
-FEATURES = ("links", "browser", "codex", "claude", "worktrees", "models", "pi", "opencode", "memory", "video", "phone")
+FEATURES = ("links", "browser", "codex", "claude", "names", "oncall", "worktrees", "models", "pi", "opencode",
+            "memory", "video", "phone")
 
 
 def executable(path):
@@ -45,6 +47,15 @@ def inventory(home, folder, duel):
             check("duel", executable(Path("/usr/bin") / name), f"provide /usr/bin/{name}")
     for name in ("codex", "claude"):
         commands(name, name)
+    commands("names", "node")
+    check("names", find_spec("websocket"), "install python-websocket-client for system Python")
+    check("names", (data / "names/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs").is_file(),
+          "install the Claude Agent SDK as described in README.md")
+    commands("oncall", "pup")
+    check("oncall", duel, "choose the authorised work profile for on-call actions")
+    for name in ("codex", "claude"):
+        cache = user / f".{name}/plugins/cache/duel-plugins/ops-watch"
+        check("oncall", any(cache.glob("*/skills/ops-watch/SKILL.md")), f"install ops-watch in {name}")
     task_root = (folder.parent if duel else folder) / ".codex/worktrees"
     check("worktrees", task_root.is_dir(), "create the selected profile's .codex/worktrees directory")
 

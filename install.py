@@ -17,7 +17,8 @@ CLONES = {
     "yorha-picker": "mods/picker",
     "yorha-palette": "frame/palette",
 }
-DUEL_COMMANDS = {"yorha." + action for action in ("work", "reviews", "review", "watch", "evidence", "statuses")}
+DUEL_COMMANDS = {"yorha." + action for action in (
+    "work", "reviews", "review", "watch", "evidence", "statuses", "oncall", "incident", "telemetry")}
 
 
 def stage_image(stage, stem, extension, data):
@@ -118,15 +119,17 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
                     "-i", ROOT / "navigation.patch"], cwd=mods, check=True)
     board = mods / "yorha"
     board.mkdir()
-    for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js",
-                 "ui.js", "link.js", "mark.svg", "source.py", "mod.json", "harnesses.js"):
+    for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js", "oncall.js",
+                 "ui.js", "link.js", "mark.svg", "source.py", "mod.json", "harnesses.js", "names.js"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
+    for mod in ("yorha-side", "yorha-pane", "yorha-tabs"):
+        shutil.copyfile(board / "names.js", mods / mod / "names.js")
     shutil.copyfile(ROOT / "mods/yorha-side/drop.js", mods / "yorha-side/drop.js")
     tools = stage / "yorha-tools"
     tools.mkdir()
     for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
-                 "bridge.mjs", "start.html", "knowledge.py", "standards_mcp.py", "remote.py"):
+                 "bridge.mjs", "start.html", "knowledge.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()
     shutil.copyfile(ROOT / "tools/SKILL.md", tools / "yorha-local/SKILL.md")

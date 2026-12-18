@@ -106,14 +106,36 @@
        // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
 --- a/yorha-tabs/main.js
 +++ b/yorha-tabs/main.js
-@@ -269,5 +269,5 @@
+@@ -1,3 +1,4 @@
+ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
++import { tabLabel } from "./names.js";
+ import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
+ import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+@@ -9,7 +10,7 @@
+ const TAB_HEIGHT = 35;
+
+-// A tab Herdr named (unnamed, or after its program) follows its agent's live
+-// title, as the agents list does; a name the person gave stays.
+ function label(tab, lead) {
++  if (tab.panes === 1 && lead?.name) return lead.name;
++  if (tabLabel(tab)) return tab.name;
+   const prog = lead?.program?.name;
+   const base = tab.named ? tab.name : prog ?? "Terminal";
+@@ -19,5 +20,5 @@
+   const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+   const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
+-  return (tab.name === prog || !tab.named) && telling ? live : base;
++  return telling ? live : base;
+ }
+
+@@ -269,5 +270,5 @@
      const sheetInk = sheetColor && inkOn(sheetColor);
      const closeInk = sheetColor && mix(sheetColor, sheetInk, 0.78);
 -    const foot = side => svg(`mods/sheet-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
 +    const foot = side => svg(`mods/yorha-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
      const item = (c, i) => {
        const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
-@@ -282,8 +282,15 @@
+@@ -282,8 +283,15 @@
          .when(!programSheet, el => el.hover(s => s.bg(t.hover)))
          .text_color(ink)
 -        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = c.id; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
@@ -131,14 +153,14 @@
 +          if (from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
            else run("tab.select", { id: c.id });
          })
-@@ -326,5 +333,5 @@
+@@ -326,5 +334,5 @@
          .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
          .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
 -        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "sheet-tabs", kind: "popup", width: 220,
 +        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "yorha-tabs", kind: "popup", width: 220,
            height: Math.min(310, hidden.length * 31 + 10), props: { hidden } }))
          .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`));
-@@ -367,5 +374,5 @@
+@@ -367,5 +375,5 @@
        .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
        .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
 -        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
@@ -163,7 +185,7 @@
  import { View, div, svg } from "gpui-kit";
  import { v_flex, h_flex, InputState, Input } from "gpui-base";
 -import { agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
-+import { checking, agents, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
++import { checking, agents, panes, spaces, terminals, run, hc, theme, settings, props, closeOverlay, openOverlay, shared, setShared } from "herdr";
 
  const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 @@ -54,5 +54,5 @@
@@ -179,7 +201,26 @@
 +    if (checking()) return;
      cx.spawn(async (cx) => {
        try {
-@@ -122,6 +123,9 @@
+@@ -76,4 +77,5 @@
+     const f = this.filter.toLowerCase();
+     const all = agents();
++    const allPanes = panes();
+     const live = terminals().filter((x) => x.state === "live");
+     const teamOf = (addrs) => {
+@@ -87,7 +89,10 @@
+         .map((ctx) => {
+           const mine = all.filter((a) => a.tab === ctx.id);
+-          return { w, ctx, mine, team: teamOf(mine.map((a) => a.address)) };
++          const names = allPanes.filter(p => p.tab === ctx.id && p.name).map(p => p.name);
++          const base = !ctx.named && mine.length === 1 ? mine[0].title || ctx.name : ctx.name;
++          const label = ctx.panes === 1 && names.length ? names[0] : [base, ...names].join(" · ");
++          return { w, ctx, mine, label, team: teamOf(mine.map((a) => a.address)) };
+         })
+-        .filter((c) => !f || [w.name, c.ctx.name, ...c.mine.map((a) => a.program?.name ?? "")].join(" ").toLowerCase().includes(f));
++        .filter((c) => !f || [w.name, c.ctx.name, c.label, ...c.mine.map((a) => a.program?.name ?? "")].join(" ").toLowerCase().includes(f));
+       return { w, ctxs };
+     });
+@@ -122,6 +127,9 @@
      this.close();
      if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
 -    else if (r.kind === "new") run("tab.new");
@@ -191,6 +232,13 @@
 +    }
    }
 
+@@ -227,5 +235,5 @@
+         .on_click(() => this.go(r))
+         .child(this.glyph(t, r.ctx.status))
+-        .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
++        .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.label))
+         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
+         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
 --- a/yorha-picker/mod.json
 +++ b/yorha-picker/mod.json
 @@ -1 +1,15 @@
@@ -340,13 +388,30 @@
 +}
 --- a/yorha-pane/main.js
 +++ b/yorha-pane/main.js
-@@ -44,4 +44,5 @@
+@@ -1,5 +1,6 @@
+ import { View, div, svg, image } from "gpui-kit";
+ import { h_flex } from "gpui-base";
+-import { panes, props, run, theme, home } from "herdr";
++import { panes, props, run, spaces, theme, home } from "herdr";
++import { tabLabel } from "./names.js";
+
+ function icon(p, size, color) {
+@@ -44,4 +45,5 @@
        .text_color(t.dim)
        .hover((s) => s.bg(t.hover).text_color(t.foreground))
 +      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
        .on_click((_e, cx) => {
          cx.stop_propagation();
-@@ -73,4 +74,7 @@
+@@ -61,5 +63,7 @@
+     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
+     const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+-    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
++    const tab = spaces().flatMap(s => s.tabs).find(t => t.id === p.tab);
++    const name = p.name || (tab?.panes === 1 && tabLabel(tab)) ||
++      ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
+     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
+     const st = p.status;
+@@ -73,4 +77,7 @@
        .text_size(12.5)
        .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
 +      .when(Boolean(p.terminal), el => el.cursor_grab().on_mouse_down("left", () => {
@@ -354,7 +419,7 @@
 +      }))
        .on_click(() => run("pane.focus", { pane }))
        .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
-@@ -79,4 +83,5 @@
+@@ -79,4 +86,5 @@
          .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
          .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
 +        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -372,3 +437,26 @@
 +    "version": "0.1.21"
 +  }
 +}
+--- a/yorha-side/agents.js
++++ b/yorha-side/agents.js
+@@ -1,3 +1,4 @@
+ import { div, image, svg } from "gpui-kit";
++import { tabLabel } from "./names.js";
+ import { h_flex } from "gpui-base";
+ import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+@@ -8,5 +9,4 @@
+ export const groupedBySpace = () => shared("agents.sort") === "grouped";
+
+-// Keep the same title rules as the shipped Agents list.
+ const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+
+@@ -31,6 +31,7 @@
+     const path = /^[~/]|^[A-Za-z]:\\/.test((lead?.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+     const telling = live && live !== (lead?.terminal ?? lead?.address) && live !== program && !path && !live.includes("@") && live.toLowerCase() !== lead?.program?.key;
+-    const label = tab ? ((tab.name === program || !tab.named || many) && telling ? live : tab.name) : a.title || a.program?.name || "";
+-    const detail = /^\d+$/.test(label) ? null : label;
++    const custom = a.pane_name || (!many && tabLabel(tab));
++    const label = custom || (telling ? live : tab?.name || a.title || a.program?.name || "");
++    const detail = !custom && /^\d+$/.test(label) ? null : label;
+     const key = JSON.stringify([a.space_name, detail]);
+     seen.set(key, (seen.get(key) ?? 0) + 1);
