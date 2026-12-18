@@ -22,6 +22,12 @@ The V2 score below covers the original setup briefing. The following checks cove
 - Live namespace probes found only loopback, an empty temporary home and no Docker socket. A project write failed. The model saw only the selected weight files. BGE produced 384 values with no GPU devices.
 - LTX used a synthetic first frame and Wan used a text prompt. Each isolated render exported a new 33-frame H.264 file that decoded without errors. Tests also rejected linked output and preserved a concurrently created destination.
 
+## Moving tabs and terminals · 18 Dec 2026
+
+Desktop 0.1.21 and Core 0.1.23 ran in a separate home, Core session and virtual X display. Both profile previews checked all seven mods. Actual mouse drags moved split tabs and individual terminal headers, including drops on the folded sidebar. Dragging onto a tab still reordered it. A release over blank space left the layout unchanged. Moving the last tab removed its empty space.
+
+A three-terminal tab kept its complete split tree. Reopening the test desktop preserved terminal IDs, process IDs, and a shell variable set before the move. The work profile update preserved existing spaces, tabs and terminals. Same-machine remote routing and layout conflicts have automated tests. The interactive test used local terminals.
+
 ## V2 review
 
 All eleven sections appear in order, including the executable installer interface. The seven metadata fields, canonical format link, separators, exact example, parameter values and observable acceptance criteria are present. The four creation tests pass because a recipient can perform an isolated personal install, recover from documented problems, distinguish account and network boundaries and resolve setup decisions that used to require the original operator.

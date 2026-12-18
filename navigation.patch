@@ -14,8 +14,17 @@
 +    const openMachines = () => openOverlay({ mod: "yorha-side", kind: "popup", width: 220, height: 320,
        props: { menu: "machines" } });
      const { app, mode } = updates();
-@@ -118,5 +118,5 @@
-       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+@@ -113,10 +113,13 @@
+     return v_flex().size_full().min_h(0).text_size(13)
+       .on_window_mouse_move((e, cx) => {
++        this.spaces.drop.track(e, cx);
+         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
+       })
++      .on_mouse_down_out((_e, cx) => this.spaces.drop.cancel(cx))
++      .on_window_mouse_up("left", (_e, cx) => this.spaces.drop.release(cx))
+       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
+-      .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
++      .child(this.heading(t, narrow ? "" : this.spaces.drop.heading).mt(1).mx(narrow ? 0 : 8)
          .when(narrow, el => el.justify_center().px(0))
 -        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
 +        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("yorha.newspace"))))
@@ -44,7 +53,10 @@
 +}
 --- a/yorha-side/spaces.js
 +++ b/yorha-side/spaces.js
-@@ -7,4 +7,9 @@
+@@ -5,6 +5,12 @@
+
+ import { div, svg } from "gpui-kit";
++import { SpaceDrop } from "./drop.js";
  import { v_flex, h_flex } from "gpui-base";
  import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 +
@@ -54,14 +66,20 @@
 +}
 
  // Where a space is now: its first terminal's live folder, else where it was made.
-@@ -351,5 +356,5 @@
+@@ -119,4 +125,5 @@
+     this.shown = new Set(spaces().map((s) => s.id));
+     this.born = {};
++    this.drop = new SpaceDrop(cx);
+     this.pressed = null;
+     this.over = null;
+@@ -351,5 +358,5 @@
 
    menu(w) {
 -    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
 +    openOverlay({ mod: "yorha-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
    }
 
-@@ -467,10 +472,10 @@
+@@ -467,10 +474,10 @@
                .child(repair?.busy ? "Connecting…" : "Connect"))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
 -            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
@@ -74,6 +92,18 @@
 +        .on_click(() => openNewSpace(m))
          .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
            .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
+@@ -569,4 +576,5 @@
+       })
+       .on_mouse_down("right", () => this.menu(w))
++      .map(el => this.drop.target(el, w, t))
+       .child(
+         h_flex()
+@@ -596,4 +604,5 @@
+       .on_click(() => run("space.select", { id: w.id }))
+       .on_mouse_down("right", () => this.menu(w))
++      .map(el => this.drop.target(el, w, t))
+       .tooltip(w.name)
+       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
 --- a/yorha-tabs/main.js
 +++ b/yorha-tabs/main.js
 @@ -269,5 +269,5 @@
@@ -83,14 +113,32 @@
 +    const foot = side => svg(`mods/yorha-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
      const item = (c, i) => {
        const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
-@@ -326,5 +326,5 @@
+@@ -282,8 +282,15 @@
+         .when(!programSheet, el => el.hover(s => s.bg(t.hover)))
+         .text_color(ink)
+-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = c.id; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
++        .cursor_grab()
++        .on_mouse_down("left", (e, cx) => {
++          cx.stop_propagation();
++          this.pressed = c.id;
++          if (e.click_count === 2) run("tab.rename", { id: c.id });
++          else if (!sidebar?.hidden) run("yorha-side.drag-tab-" + c.id);
++        })
+         .on_mouse_up("left", () => {
+           const from = this.pressed; this.pressed = null;
+-          if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
++          if (!from) return;
++          if (from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
+           else run("tab.select", { id: c.id });
+         })
+@@ -326,5 +333,5 @@
          .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
          .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
 -        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "sheet-tabs", kind: "popup", width: 220,
 +        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "yorha-tabs", kind: "popup", width: 220,
            height: Math.min(310, hidden.length * 31 + 10), props: { hidden } }))
          .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`));
-@@ -367,5 +367,5 @@
+@@ -367,5 +374,5 @@
        .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
        .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
 -        .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
@@ -288,5 +336,39 @@
 +    "offset": 60,
 +    "width": 620,
 +    "height": 410
++  }
++}
+--- a/yorha-pane/main.js
++++ b/yorha-pane/main.js
+@@ -44,4 +44,5 @@
+       .text_color(t.dim)
+       .hover((s) => s.bg(t.hover).text_color(t.foreground))
++      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+       .on_click((_e, cx) => {
+         cx.stop_propagation();
+@@ -73,4 +74,7 @@
+       .text_size(12.5)
+       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
++      .when(Boolean(p.terminal), el => el.cursor_grab().on_mouse_down("left", () => {
++        try { run("yorha-side.drag-pane-" + pane); } catch { /* Sidebar hidden. */ }
++      }))
+       .on_click(() => run("pane.focus", { pane }))
+       .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
+@@ -79,4 +83,5 @@
+         .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
+         .hover(s => s.bg(t.accent + "38")).tooltip("Show all panes")
++        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
+         .child(svg("mods/pane/unzoom.svg").size(12))
+--- a/yorha-pane/mod.json
++++ b/yorha-pane/mod.json
+@@ -1 +1,8 @@
+-{ "place": "none", "title": "Sheet pane header" }
++{
++  "place": "none",
++  "title": "YoRHa pane header",
++  "cloned_from": {
++    "name": "sheet-pane",
++    "version": "0.1.21"
 +  }
 +}

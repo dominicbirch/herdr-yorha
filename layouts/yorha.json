@@ -387,7 +387,7 @@
                               "lone": true,
                               "header": {
                                 "content": {
-                                  "mod": "sheet-pane"
+                                  "mod": "yorha-pane"
                                 },
                                 "program_background": true,
                                 "height": 32

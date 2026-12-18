@@ -124,13 +124,13 @@ Record the backup printed on each changed install. Restore the affected files fr
 
 ## Example
 
-In a disposable home with stock Desktop 0.1.21 files, `~/Projects/sample` and `~/Sibling` were Git repositories. The personal commands above checked six mods, installed with `~/Welcome` as the start folder and returned `Already up to date.` on the next check. The checkout source returned only `sample`. A direct review request returned `Action unavailable for this profile.` After the first commit in sample, the branch preview for `scratch` used `HEAD` and proposed `~/Projects/.codex/worktrees/scratch/sample`. No worktree was created. The browser-only install verified the archive checksum. `terminal-browser --version` reported `terminal-browser v0.19.0`, with no llama.cpp, Pi or model weights installed.
+In a disposable home with stock Desktop 0.1.21 files, `~/Projects/sample` and `~/Sibling` were Git repositories. The original installer checked six mods and used `~/Welcome` as the start folder. It returned `Already up to date.` on the next check. The checkout source returned only `sample`. A direct review request returned `Action unavailable for this profile.` After the first commit in sample, the branch preview for `scratch` used `HEAD` and proposed `~/Projects/.codex/worktrees/scratch/sample`. No worktree was created. The browser-only install verified the archive checksum. `terminal-browser --version` reported `terminal-browser v0.19.0`, with no llama.cpp, Pi or model weights installed.
 
 ---
 
 ## Calibration
 
-- Tested desktop version 0.1.21. Five stock components plus one YoRHa board. Patch fuzz is zero.
+- Tested Desktop 0.1.21 with Core 0.1.23. Six stock components including the pane header plus one YoRHa board. Patch fuzz is zero.
 - The browser bundle is 0.19.0. The full runtime pins llama.cpp b13435 and Pi 1.10.0. Reserve 45 gibibytes of free space for the full download as a planning allowance.
 - Local chat uses 8,192 tokens of context. Pi and Evil OpenCode use 16,384. Tested fork version 1.19.0. One graphics job runs at a time.
 - Memory uses 384-component vectors, at most four recalled notes and a 1,500-byte limit per note or query. The container and volume are both named `yorha-memory`. Network mode is `none`.
@@ -148,11 +148,12 @@ In a disposable home with stock Desktop 0.1.21 files, `~/Projects/sample` and `~
 
 ## Acceptance
 
-1. The second installer check is unchanged, all six mods pass and the live status shows layout `yorha` with no errors. Verify the chosen space and a real checkout. Personal mode shows Agents, Checkouts and Terminals. Duel mode also shows My work and Reviews. Check those boards read-only without launching tasks.
+1. The second installer check is unchanged, all seven mods pass and the live status shows layout `yorha` with no errors. Verify the chosen space and a real checkout. Personal mode shows Agents, Checkouts and Terminals. Duel mode also shows My work and Reviews. Check those boards read-only without launching tasks.
 2. For browser access press Ctrl+Shift+6 in a local terminal. Run `yorha tabs` there and match the start page. Set `key` and `tab` to the first two values on the matching row. Run `yorha action "$key" "$tab" snapshot`, then `yorha action "$key" "$tab" done`. A visible page and readable controls prove the round trip.
 3. For local coding press Ctrl+Shift+7. In a disposable project test `yorha ask qwen "Reply with crane"` and `yorha pi kimi "Read price.js and name the exported function"` after writing `export function total() {}` to a new price.js. Expect crane and total. For the optional fork run `yorha opencode qwen "Read project/price.js and name the exported function"`. Check for total, then open the interactive picker and verify the selected YoRHa model. The source stays unchanged.
 4. For memory use a separate disposable project. Save a synthetic note with `yorha memory save "The crane is violet"`, recall with `yorha memory recall "crane colour"` and check a second project returns no match. Forget only the returned numeric identifier in the first project and verify with `yorha memory list`.
 5. For optional phone or video support, distinguish a visible menu from a real attachment or a playable new clip. Mark untested features explicitly. Keep cleanup in preview with `yorha cleanup --list`.
+6. To test drag and drop, use two disposable spaces on one machine. Drag a split tab to the other space in the sidebar, then drag one terminal header back. Verify the same terminal IDs and process IDs in `herdr-app ls` and `hc get`. The helper uses `hc connect` to update the versioned layout and terminal labels. Moving the last tab removes an empty space.
 
 ---
 
@@ -170,12 +171,13 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 17 Dec 2026
+**Updated:** 18 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 18 Dec 2026 — Added the pane header mod and a live check for moving tabs and terminals between spaces.
 - 17 Dec 2026 — Added mandatory isolation for local inference, embeddings and video, with a live check for new hosts.
 - 17 Dec 2026 — Added the optional read-only Evil OpenCode launcher and its local checks.
 - 17 Dec 2026 — Created from the installer, runtime, tool and mod sources, published Herdr guidance and the isolated personal setup exercise. Uses the May 2026 V2 format by Joe Mathews.

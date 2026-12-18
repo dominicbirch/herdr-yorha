@@ -26,6 +26,12 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 | Ctrl+Shift+P | Command palette |
 | Ctrl+Shift+K | Space and session picker |
 
+## Move live terminals between spaces
+
+In **Terminals**, drag a tab onto a space in the sidebar to move the entire tab, including splits. Drag a terminal by its header to take just that pane into a new tab. You can drop onto a folded sidebar icon too. Release on blank space to cancel. Dragging along the tab strip still reorders tabs.
+
+The destination opens on the moved tab. The process keeps its working directory. Moving the last tab removes the empty space. Both spaces must be on the same machine. Herdr Core checks the layout version before saving. If another change wins, drag again.
+
 ## Reviews
 
 Select a PR and click **Deep review…**, or paste a GitHub URL or `owner/repo#123`. A missing owner defaults to `dueltech`. A bare number targets `dueltech/mono`. Press Enter or **Check PR**. GitHub must confirm an open, ready PR and a consistent author and viewer. The dialog shows the target, account and requested mode before you choose a model. Click a row or press its number. Esc cancels.
@@ -144,7 +150,7 @@ python3 install.py --duel-root /path/to/code/Duel
 
 Pass `--channel-id` with the Slack channel ID to pin the watcher to that channel on each install. Otherwise it uses the name. Herdr's saved `yorha.defaultFolder` takes precedence over the initial folder. Keep task worktrees under the sibling `.codex/worktrees` directory. Use `HERDR_APP_HOME` to target another desktop profile.
 
-The installer builds the five navigation mods from Herdr's local copies and `navigation.patch`, checks all six mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
+The installer builds the six navigation mods from Herdr's local copies and `navigation.patch`, checks all seven mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
 
 To match the desktop launchers, add `--codex-icon /usr/share/pixmaps/chatgpt.png --claude-icon /usr/share/pixmaps/claude-desktop.png` to the install command. This gives Codex the OpenAI knot on white and Claude Code the white starburst on orange. Either flag works independently. The installer copies the PNGs to Herdr’s personal icon folder under content-specific filenames so Herdr refreshes cached images. Later installs reuse the configured icons.
 

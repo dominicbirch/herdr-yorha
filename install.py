@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent
 CLONES = {
     "yorha-side": "mods/sheet-side",
     "yorha-tabs": "mods/sheet-tabs",
+    "yorha-pane": "mods/sheet-pane",
     "yorha-new-menu": "mods/new-menu",
     "yorha-picker": "mods/picker",
     "yorha-palette": "frame/palette",
@@ -121,9 +122,10 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
                  "ui.js", "link.js", "mark.svg", "source.py", "mod.json", "harnesses.js"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
+    shutil.copyfile(ROOT / "mods/yorha-side/drop.js", mods / "yorha-side/drop.js")
     tools = stage / "yorha-tools"
     tools.mkdir()
-    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py",
+    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
                  "bridge.mjs", "start.html", "knowledge.py", "standards_mcp.py", "remote.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()
