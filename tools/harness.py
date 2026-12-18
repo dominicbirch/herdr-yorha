@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 
+from host_mcp import host_servers
 from knowledge import configure, resources
 from memory import memory
 from models import DATA, MODELS, language_model
@@ -57,7 +58,7 @@ def isolated(model, agent, flags, mounts, env):
         subprocess.run(sandbox(command, mounts, cwd="/workspace", env=env), check=True, env={})
 
 
-def pi(model, prompt, edit, events=False):
+def pi(model, prompt, edit, events=False, selected=None):
     mounts = workspace(Path.cwd(), edit)
     if not (DATA / "pi/node_modules/.bin/pi").is_file():
         raise ValueError("Install Pi in the YoRHa data directory.")
@@ -73,8 +74,11 @@ def pi(model, prompt, edit, events=False):
              "mcp__gitnexus__context,mcp__gitnexus__impact" + (",edit,write" if edit else "")]
     print("Pi · isolated · " + ("worktree edits" if edit else "read only") +
           " · close Pi to release the GPU", file=sys.stderr)
-    with tempfile.TemporaryDirectory() as config:
-        instructions = configure(Path.cwd(), Path(config), mounts, flags)
+    with tempfile.TemporaryDirectory() as config, host_servers(selected) as (extra, sockets):
+        mounts.extend(sockets)
+        tools_index = flags.index("--tools") + 1
+        flags[tools_index] += "".join(",mcp__" + name + "__*" for name in extra)
+        instructions = configure(Path.cwd(), Path(config), mounts, flags, extra)
         flags.extend(["--append-system-prompt", instructions + project_notes(prompt)])
         if events:
             flags.extend(["--mode", "json"])
@@ -105,20 +109,25 @@ def opencode_config(model, servers):
         "permission": {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow",
                        "external_directory": {"*": "deny", "/guides/*": "allow"},
                        "skill": "allow", "standards_rule": "allow", "standards_comments": "allow",
+                       **{name + "_*": "allow" for name in servers if name.startswith("host")},
                        "gitnexus_list_repos": "allow", "gitnexus_context": "allow", "gitnexus_impact": "allow"},
     }
 
 
-def opencode(model, prompt, events=False):
+def opencode(model, prompt, events=False, selected=None):
     if not OPENCODE.is_file() or not os.access(OPENCODE, os.X_OK):
         raise ValueError("Missing /usr/bin/evil-opencode. Install the optional fork or select Pi.")
     # This fork loads project settings even with OPENCODE_DISABLE_PROJECT_CONFIG set.
     project = "/workspace/project"
     mounts = workspace(Path.cwd(), False, project)
     print("Evil OpenCode · isolated · read only · close OpenCode to release the GPU", file=sys.stderr)
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory() as directory, host_servers(selected) as (extra, sockets):
+        mounts.extend(sockets)
         config = Path(directory)
         instructions, skills, servers = resources(Path.cwd(), config, mounts, project)
+        servers.update(extra)
+        if extra:
+            instructions += "\nSelected host MCP servers: " + ", ".join(extra)
         for name, path in skills.items():
             mounts.extend(["--symlink", path, "/home/.config/opencode/skills/" + name])
         instructions = instructions.replace("mcp__standards__", "standards_")

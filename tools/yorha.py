@@ -11,6 +11,7 @@ import tempfile
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from browser import attach, browser, preview, show, terminal_browser
+from host_mcp import choose_servers, server_catalog
 from harness import available, opencode, pi
 from cleanup import cleanup
 from memory import memory, project, setup
@@ -154,6 +155,7 @@ def main():
     for name in ["tabs", "action"]:
         commands.add_parser(name).add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("cleanup").add_argument("--list", action="store_true")
+    commands.add_parser("mcp-servers")
     commands.add_parser("harnesses")
     for name in ("pi", "opencode"):
         agent = commands.add_parser(name)
@@ -161,6 +163,7 @@ def main():
         agent.add_argument("prompt", nargs="?", default="")
         if name == "pi":
             agent.add_argument("--edit", action="store_true")
+        agent.add_argument("--mcp", action="append", help="Include a configured host MCP server for this session")
         agent.add_argument("--events", action="store_true", help="Show tool and response events for a task")
     for name in ["ask", "chat"]:
         cmd = commands.add_parser(name)
@@ -177,6 +180,8 @@ def main():
     mem.add_argument("action", choices=["setup", "save", "recall", "list", "forget"])
     mem.add_argument("text", nargs="?", default="")
     args = parser.parse_args()
+    if args.command in ("pi", "opencode"):
+        selected = choose_servers(args.mcp, not args.prompt and sys.stdin.isatty())
     if args.command == "remote":
         remote(args.operation, args.terminal)
     elif args.command == "attach":
@@ -184,12 +189,14 @@ def main():
     elif args.command == "cleanup":
         profile = json.loads((TOOLS / "profile.json").read_text())
         cleanup(root(), args.list, include_siblings=profile["duel"])
+    elif args.command == "mcp-servers":
+        print("\n".join(sorted(server_catalog())))
     elif args.command == "harnesses":
         print(json.dumps(available()))
     elif args.command == "opencode":
-        opencode(args.model, args.prompt, args.events)
+        opencode(args.model, args.prompt, args.events, selected)
     elif args.command == "pi":
-        pi(args.model, args.prompt, args.edit, args.events)
+        pi(args.model, args.prompt, args.edit, args.events, selected)
     elif args.command == "show":
         show(args.page)
     elif args.command == "pane":

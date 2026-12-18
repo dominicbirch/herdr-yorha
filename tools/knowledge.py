@@ -15,6 +15,69 @@ def plugin(source, name):
     return max(versions, default=None, key=lambda p: tuple(map(int, p.name.split("."))))
 
 
+def settings(path):
+    if not path.is_file():
+        return {}
+    data = path.read_text()
+    if path.suffix == ".toml":
+        try:
+            import tomllib
+        except ImportError:
+            print("Codex plugin discovery needs Python 3.11 or later.", file=sys.stderr)
+            return {}
+        return tomllib.loads(data)
+    return json.loads(data)
+
+
+def installed_skills():
+    home = Path.home()
+    roots = [home / path for path in (".agents/skills", ".codex/skills", ".claude/skills",
+                                      ".codex/skills/.system")]
+    roots.extend(sorted((home / ".agents/skills/synced").glob("[!.]*")))
+    codex = settings(home / ".codex/config.toml")
+    disabled = {Path(item["path"]).expanduser().resolve() for item in codex.get("skills", {}).get("config", [])
+                if item.get("enabled") is False and "path" in item}
+    for key, options in codex.get("plugins", {}).items():
+        package, separator, market = key.partition("@")
+        if separator and options.get("enabled") and (directory := plugin(market, package)):
+            roots.extend([directory / "skills", directory / ".codex-plugin/migrated-command-skills"])
+    claude = settings(home / ".claude/settings.json").get("enabledPlugins", {})
+    installs = settings(home / ".claude/plugins/installed_plugins.json").get("plugins", {})
+    for key, entries in installs.items():
+        if claude.get(key):
+            roots.extend(Path(item["installPath"]) / "skills" for item in entries if item.get("scope") == "user")
+
+    guides = {}
+    for root in roots:
+        for entry in sorted(root.glob("*/SKILL.md")):
+            directory = entry.parent.resolve()
+            if directory in disabled or entry.resolve() in disabled or not entry.is_file():
+                continue
+            name = entry.parent.name
+            if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
+                guides.setdefault(name, directory)
+    return guides
+
+
+def configured_guides(config, mounts, skills):
+    guides = installed_skills()
+    catalog = config / "skill-catalog"
+    catalog.mkdir()
+    entries = []
+    for name, directory in guides.items():
+        if name in skills:
+            continue
+        target = "/guides/installed/" + name
+        mounts.extend(["--ro-bind", directory, target])
+        entries.append(f"- {name}  {target}/SKILL.md")
+    if entries:
+        (catalog / "SKILL.md").write_text("---\nname: installed-skills\ndescription: Find a configured Claude or Codex skill by name or task.\n---\n"
+                                          "Read the relevant SKILL.md before following its instructions.\n\n" + "\n".join(entries))
+        skills["installed-skills"] = "/guides/installed-skills"
+        mounts.extend(["--ro-bind", catalog, skills["installed-skills"]])
+    return len(entries)
+
+
 def gitnexus_index(folder):
     index = folder / ".gitnexus"
     if index.is_symlink() or not GITNEXUS.is_file():
@@ -72,12 +135,18 @@ def resources(folder, config, mounts, project="/workspace"):
             mounts.extend(["--ro-bind", directory, "/guides/" + name])
             skills[name] = "/guides/" + name
 
+    count = configured_guides(config, mounts, skills)
+    if count:
+        instructions.append(f"Find {count} configured Claude and Codex skills in /guides/installed-skills/SKILL.md.")
     print("Skills ·", ", ".join(skills) or "none", " / MCP ·", ", ".join(servers) or "none", file=sys.stderr)
     return "\n".join(instructions), skills, servers
 
 
-def configure(folder, config, mounts, flags):
+def configure(folder, config, mounts, flags, extra=None):
     instructions, skills, servers = resources(folder, config, mounts)
+    if extra:
+        servers.update(extra)
+        instructions += "\nSelected host MCP servers: " + ", ".join(extra)
     for path in skills.values():
         flags.extend(["--skill", path])
     (config / "settings.json").write_text(json.dumps({"defaultProjectTrust": "never"}))
