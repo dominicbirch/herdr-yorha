@@ -1,10 +1,13 @@
 import contextlib
+import fcntl
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -57,6 +60,36 @@ class SandboxTest(unittest.TestCase):
             with self.assertRaises(ValueError), models.server(first, []):
                 self.fail()
             start.assert_not_called()
+
+    def test_backend_exit_releases_gpu_while_disconnected_client_stays_open(self):
+        fixture = """
+import socket, sys
+from pathlib import Path
+with socket.socket(socket.AF_UNIX) as listener:
+    listener.bind(str(Path(sys.argv[1]) / 'model.sock'))
+    listener.listen()
+    with listener.accept()[0] as client:
+        client.recv(1024)
+        client.sendall(b'HTTP/1.0 200 OK\\r\\n\\r\\n')
+    with listener.accept()[0]:
+        pass
+"""
+        with (patch.object(models, "server_command", side_effect=lambda model, options, directory:
+                           [sys.executable, "-Ic", fixture, directory]), models.gpu() as lock,
+              models.server("fixture", [], gpu_lock=lock) as path, (self.root / "gpu.lock").open() as queued):
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(queued, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with socket.socket(socket.AF_UNIX) as client:
+                client.connect(str(path))
+            deadline = time.monotonic() + 3
+            while True:
+                try:
+                    fcntl.flock(queued, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        self.fail("Disconnected client retained the GPU lock")
+                    time.sleep(0.01)
 
     def test_sandbox_failure_never_retries_on_host(self):
         with patch.object(subprocess, "Popen", side_effect=FileNotFoundError("bwrap")) as start:

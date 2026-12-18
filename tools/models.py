@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 if __package__:
@@ -29,7 +30,7 @@ def gpu():
     with (DATA / "gpu.lock").open("a") as lock:
         print("Waiting for the local GPU…", file=sys.stderr, flush=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        yield lock
 
 
 def request(path, endpoint, body):
@@ -63,13 +64,23 @@ def server_command(model, options, directory):
     return sandbox(command, mounts, gpu=model != BGE, env={"LD_LIBRARY_PATH": "/runtime"})
 
 
+def release_gpu_on_exit(process, lock, stopping):
+    status = process.wait()
+    if not stopping.is_set():
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        print(f"The local model server exited (status {status}). GPU released. "
+              "Start a new local session to reconnect.", file=sys.stderr, flush=True)
+
+
 @contextmanager
-def server(model, options):
+def server(model, options, gpu_lock=None):
     with tempfile.TemporaryDirectory(prefix="yorha-", dir="/tmp") as directory:
         path = Path(directory) / "model.sock"
         args = server_command(model, options, directory)
         with tempfile.TemporaryFile() as log:
             process = subprocess.Popen(args, env={}, stderr=log, stdout=log, stdin=subprocess.DEVNULL)
+            stopping = threading.Event()
+            watcher = None
             try:
                 deadline = time.monotonic() + 180
                 while time.monotonic() < deadline:
@@ -91,14 +102,21 @@ def server(model, options):
                     time.sleep(0.15)
                 else:
                     raise TimeoutError("Local model startup timed out.")
+                if gpu_lock is not None:
+                    watcher = threading.Thread(target=release_gpu_on_exit, args=(process, gpu_lock, stopping),
+                                               daemon=True)
+                    watcher.start()
                 yield path
             finally:
+                stopping.set()
                 process.terminate()
                 try:
                     process.wait(timeout=8)
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+                if watcher is not None:
+                    watcher.join()
 
 
 def embed(text):
@@ -110,10 +128,10 @@ def embed(text):
 @contextmanager
 def language_model(model, context=8192):
     title, filename = MODELS[model]
-    with gpu():
+    with gpu() as lock:
         print(title + " · offline · loading and thinking…", file=sys.stderr, flush=True)
         with server(filename, ["--lazy-mode", "on", "--fit-target", "1536", "--reasoning", "off",
-                               "-c", str(context), "-b", "512", "-ub", "256"]) as path:
+                               "-c", str(context), "-b", "512", "-ub", "256"], gpu_lock=lock) as path:
             yield path
 
 
