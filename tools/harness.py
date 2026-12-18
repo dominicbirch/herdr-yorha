@@ -11,7 +11,8 @@ from memory import memory
 from models import DATA, MODELS, language_model
 from sandbox import sandbox
 
-CONTEXT = 16384
+DEFAULT_CONTEXT = 16384
+QWEN_EXTENDED_CONTEXT = 32768
 OPENCODE = Path("/usr/bin/evil-opencode")
 ENDPOINT = "http://127.0.0.1:8701/v1"
 
@@ -49,8 +50,8 @@ def project_notes(prompt):
     return ""
 
 
-def isolated(model, agent, flags, mounts, env):
-    with language_model(model, CONTEXT) as socket:
+def isolated(model, agent, flags, mounts, env, context):
+    with language_model(model, context) as socket:
         mounts.extend(["--ro-bind", socket.parent, "/model",
                        "--ro-bind", Path(__file__).with_name("bridge.mjs"), "/bridge.mjs"])
         command = ["/usr/bin/node", "/bridge.mjs", agent, *flags]
@@ -58,7 +59,7 @@ def isolated(model, agent, flags, mounts, env):
         subprocess.run(sandbox(command, mounts, cwd="/workspace", env=env), check=True, env={})
 
 
-def pi(model, prompt, edit, events=False, selected=None):
+def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT):
     mounts = workspace(Path.cwd(), edit)
     if not (DATA / "pi/node_modules/.bin/pi").is_file():
         raise ValueError("Install Pi in the YoRHa data directory.")
@@ -66,7 +67,7 @@ def pi(model, prompt, edit, events=False, selected=None):
     provider = {
         "baseUrl": ENDPOINT, "api": "openai-completions", "apiKey": "local",
         "compat": {"supportsDeveloperRole": False, "supportsStore": False},
-        "models": [{"id": model, "name": title, "contextWindow": CONTEXT, "maxTokens": 1536}],
+        "models": [{"id": model, "name": title, "contextWindow": context, "maxTokens": 1536}],
     }
     flags = ["--offline", "--no-session", "--no-approve", "--no-extensions", "--no-skills",
              "--no-themes", "--no-prompt-templates", "--no-context-files", "--provider", "yorha",
@@ -86,15 +87,15 @@ def pi(model, prompt, edit, events=False, selected=None):
             flags.extend(["--print", "--", prompt])
         (Path(config) / "models.json").write_text(json.dumps({"providers": {"yorha": provider}}))
         mounts.extend(["--ro-bind", DATA / "pi", "/pi", "--bind", config, "/config"])
-        isolated(model, "pi", flags, mounts, {"PI_CODING_AGENT_DIR": "/config", "PI_OFFLINE": "1"})
+        isolated(model, "pi", flags, mounts, {"PI_CODING_AGENT_DIR": "/config", "PI_OFFLINE": "1"}, context)
 
 
-def opencode_config(model, servers):
+def opencode_config(model, servers, context):
     provider = {
         "name": "YoRHa", "npm": "@ai-sdk/openai-compatible",
         "options": {"baseURL": ENDPOINT, "apiKey": "local"},
         "models": {model: {"name": MODELS[model][0], "tool_call": True,
-                           "limit": {"context": CONTEXT, "output": 1536}}},
+                           "limit": {"context": context, "output": 1536}}},
     }
     mcp = {}
     for name, server in servers.items():
@@ -115,7 +116,7 @@ def opencode_config(model, servers):
     }
 
 
-def opencode(model, prompt, events=False, selected=None):
+def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT):
     if not OPENCODE.is_file() or not os.access(OPENCODE, os.X_OK):
         raise ValueError("Missing /usr/bin/evil-opencode. Install the optional fork or select Pi.")
     # This fork loads project settings even with OPENCODE_DISABLE_PROJECT_CONFIG set.
@@ -134,7 +135,7 @@ def opencode(model, prompt, events=False, selected=None):
         instructions = instructions.replace("mcp__standards__", "standards_")
         instructions += "\nThe selected read-only project is in project/. Prefix all file paths with project/."
         (config / "instructions.md").write_text(instructions + project_notes(prompt))
-        (config / "opencode.json").write_text(json.dumps(opencode_config(model, servers)))
+        (config / "opencode.json").write_text(json.dumps(opencode_config(model, servers, context)))
         mounts.extend(["--ro-bind", config, "/config"])
         flags = []
         if prompt:
@@ -143,4 +144,4 @@ def opencode(model, prompt, events=False, selected=None):
             "OPENCODE_CONFIG": "/config/opencode.json", "OPENCODE_DISABLE_DEFAULT_PLUGINS": "1",
             "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_MODELS_FETCH": "1",
-        })
+        }, context)

@@ -12,7 +12,7 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from browser import attach, browser, preview, show, terminal_browser
 from host_mcp import choose_servers, server_catalog
-from harness import available, opencode, pi
+from harness import DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT, available, opencode, pi
 from cleanup import cleanup
 from memory import memory, project, setup
 from models import MODELS, complete, gpu
@@ -164,6 +164,8 @@ def main():
         if name == "pi":
             agent.add_argument("--edit", action="store_true")
         agent.add_argument("--mcp", action="append", help="Include a configured host MCP server for this session")
+        agent.add_argument("--context", type=int, choices=(DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT),
+                           default=DEFAULT_CONTEXT, help="Context tokens (32K for Qwen)")
         agent.add_argument("--events", action="store_true", help="Show tool and response events for a task")
     for name in ["ask", "chat"]:
         cmd = commands.add_parser(name)
@@ -181,6 +183,8 @@ def main():
     mem.add_argument("text", nargs="?", default="")
     args = parser.parse_args()
     if args.command in ("pi", "opencode"):
+        if args.context == QWEN_EXTENDED_CONTEXT and args.model != "qwen":
+            parser.error("The 32K context option requires Qwen.")
         selected = choose_servers(args.mcp, not args.prompt and sys.stdin.isatty())
     if args.command == "remote":
         remote(args.operation, args.terminal)
@@ -194,9 +198,9 @@ def main():
     elif args.command == "harnesses":
         print(json.dumps(available()))
     elif args.command == "opencode":
-        opencode(args.model, args.prompt, args.events, selected)
+        opencode(args.model, args.prompt, args.events, selected, args.context)
     elif args.command == "pi":
-        pi(args.model, args.prompt, args.edit, args.events, selected)
+        pi(args.model, args.prompt, args.edit, args.events, selected, args.context)
     elif args.command == "show":
         show(args.page)
     elif args.command == "pane":

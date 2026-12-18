@@ -22,7 +22,7 @@ test("remote launcher only forwards a local terminal ID to phone instructions", 
 
 test("offline delegation keeps tool commands separate from normal agent sessions", () => {
   assert.deepEqual(choices("local").map(r => r.tool), [
-    ["chat", "qwen"], ["chat", "kimi"], ["pi", "qwen"], ["pi", "kimi"], ["wan"], ["ltx"],
+    ["chat", "qwen"], ["chat", "kimi"], ["pi", "qwen"], ["pi", "kimi"], ["pi", "--context", "32768", "qwen"], ["wan"], ["ltx"],
   ]);
   const subject = "PLAT-10 · handle spaces and $(date)";
   const plans = choices("outline", subject);
@@ -54,11 +54,11 @@ test("local agent menu replaces missing commands and leaves other machines alone
 
 test("local harness shortcuts choose only the selected offline agent and model", () => {
   for (const agent of ["pi", "opencode"]) {
-    assert.deepEqual(choices(agent).map(row => row.tool), [[agent, "qwen"], [agent, "kimi"]]);
+    assert.deepEqual(choices(agent).map(row => row.tool), [[agent, "qwen"], [agent, "kimi"], [agent, "--context", "32768", "qwen"]]);
   }
   const tools = choices("local", "", "", ["pi", "opencode"]).map(row => row.tool);
-  assert.deepEqual(tools.slice(0, 6), choices("local").map(row => row.tool));
-  assert.deepEqual(tools.slice(6), [["opencode", "qwen"], ["opencode", "kimi"]]);
+  assert.deepEqual(tools.slice(0, 7), choices("local").map(row => row.tool));
+  assert.deepEqual(tools.slice(7), choices("opencode").map(row => row.tool));
 });
 
 const target = {

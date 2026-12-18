@@ -77,9 +77,11 @@ export const actions = {
 
 function codingChoices(agent) {
   const name = agent === "pi" ? "Pi" : "Evil OpenCode";
-  return [["qwen", "Qwen4"], ["kimi", "Kimi"]].map(([model, label]) => ({
+  const models = [["qwen", "Qwen4"], ["kimi", "Kimi"]].map(([model, label]) => ({
     label: name + "  /  " + label, detail: "Read only · local skills & MCP", tool: [agent, model],
   }));
+  return [...models, { label: name + "  /  Qwen4 · 32K", detail: "32,768 context tokens",
+    tool: [agent, "--context", "32768", "qwen"] }];
 }
 
 export function choices(action, subject, channel, harnesses = []) {
