@@ -11,6 +11,7 @@ import tempfile
 import threading
 
 from account_mcp import ACCOUNT_TOOLS
+from browser import BROWSER
 
 
 def server_catalog():
@@ -20,6 +21,8 @@ def server_catalog():
         if shutil.which(client):
             source = "pup" if client == "pup" else "codex-apps"
             catalog[f"{source}/{app}"] = app
+    if os.getenv("HC_TERMINAL_ID") and os.access(BROWSER, os.X_OK):
+        catalog["herdr-browser"] = "browser"
     return catalog
 
 
@@ -33,7 +36,9 @@ def choose_servers(requested, interactive):
             return {}
         print("Host MCP servers for this session. Selected tools run with host access.", file=sys.stderr)
         for i, key in enumerate(keys, 1):
-            print(f" {i:2}  {key}  ({ACCOUNT_TOOLS[catalog[key]]['name']})", file=sys.stderr)
+            app = catalog[key]
+            detail = "control the browser beside this tab" if app == "browser" else ACCOUNT_TOOLS[app]["name"]
+            print(f" {i:2}  {key}  ({detail})", file=sys.stderr)
         selection = input("Server numbers (comma separated, Enter for none): ").strip()
         if not selection:
             return {}
@@ -61,16 +66,24 @@ def host_servers(selected):
         env = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "USER", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
                "XDG_DATA_HOME", "DBUS_SESSION_BUS_ADDRESS", "XDG_STATE_HOME", "CODEX_HOME", "DD_SITE") if key in os.environ}
         for index, (key, app) in enumerate(selected.items()):
-            definition = ACCOUNT_TOOLS[app]
-            command = [sys.executable, "-IB", str(Path(__file__).with_name("account_mcp.py")), app]
+            if app == "browser":
+                command = [sys.executable, "-IB", str(Path(__file__).with_name("browser_mcp.py"))]
+                child_env = dict(env, HC_TERMINAL_ID=os.environ["HC_TERMINAL_ID"])
+                if "HERDR_APP_HOME" in os.environ:
+                    child_env["HERDR_APP_HOME"] = os.environ["HERDR_APP_HOME"]
+                detail = "tab-scoped browser"
+            else:
+                command = [sys.executable, "-IB", str(Path(__file__).with_name("account_mcp.py")), app]
+                child_env = env
+                detail = ACCOUNT_TOOLS[app]["name"]
             listener = stack.enter_context(socket.socket(socket.AF_UNIX))
             listener.bind(f"{tmp}/{index}")
             listener.listen()
-            selector.register(listener, selectors.EVENT_READ, command)
+            selector.register(listener, selectors.EVENT_READ, (command, child_env))
             alias = "host_" + app
             entries[alias] = {"command": "/usr/bin/socat", "args": ["STDIO", f"UNIX-CONNECT:/host-mcp/{index}"],
                               "exposure": "direct"}
-            print(f"MCP · {key} · {alias} · {definition['name']}", file=sys.stderr)
+            print(f"MCP · {key} · {alias} · {detail}", file=sys.stderr)
 
         stopped = threading.Event()
 
@@ -80,7 +93,8 @@ def host_servers(selected):
                     connection, _ = ready.fileobj.accept()
                     with connection:
                         try:
-                            process = subprocess.Popen(ready.data, cwd=Path.home(), env=env, stdin=connection,
+                            command, child_env = ready.data
+                            process = subprocess.Popen(command, cwd=Path.home(), env=child_env, stdin=connection,
                                                        stdout=connection, start_new_session=True)
                             children.append(process)
                         except OSError as exc:

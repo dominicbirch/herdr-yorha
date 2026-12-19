@@ -125,6 +125,8 @@ On a Linux host with Bubblewrap, run `YORHA_TEST_SANDBOX=1 python3 -B -m unittes
 
 Register `/usr/bin/python3 -IB /absolute/path/to/yorha-tools/browser_mcp.py` as a stdio MCP server named `herdr-browser` in Claude Code or Codex. In Codex, set the server’s `env_vars` to `["HC_TERMINAL_ID", "CODEX_THREAD_ID", "XDG_RUNTIME_DIR"]` so it can identify the calling Herdr tab. Restart the agent to load a newly configured server.
 
+Inside Herdr Desktop, Pi and Evil OpenCode offer the same adapter in their session picker. Choose `herdr-browser` or run `yorha pi --mcp herdr-browser qwen` or `yorha opencode --mcp herdr-browser qwen`. Only the selected adapter socket is mounted into the local agent sandbox.
+
 Ask the agent to use the Herdr browser. The adapter offers tab context and creation under both naming conventions, navigation, accessibility snapshots, page text, text-field input, reference clicks and PNG screenshots. Browser IDs are scoped to the MCP session. Element actions require a unique accessible name from a recent snapshot. The adapter uses the Herdr browser profile and has its own MCP namespace. Native app browser sessions, Chrome extension permissions, and the Codex browser JavaScript runtime are separate integrations.
 
 ### Offline skills and MCP
