@@ -121,6 +121,12 @@ Use the YoRHa launchers. Direct invocations of other programs have their own set
 
 On a Linux host with Bubblewrap, run `YORHA_TEST_SANDBOX=1 python3 -B -m unittest discover -s tests` to include the live namespace and write-denial test.
 
+### Herdr browser MCP
+
+Register `/usr/bin/python3 -IB /absolute/path/to/yorha-tools/browser_mcp.py` as a stdio MCP server named `herdr-browser` in Claude Code or Codex. In Codex, set the server’s `env_vars` to `["HC_TERMINAL_ID", "CODEX_THREAD_ID", "XDG_RUNTIME_DIR"]` so it can identify the calling Herdr tab. Restart the agent to load a newly configured server.
+
+Ask the agent to use the Herdr browser. The adapter offers tab context and creation under both naming conventions, navigation, accessibility snapshots, page text, text-field input, reference clicks and PNG screenshots. Browser IDs are scoped to the MCP session. Element actions require a unique accessible name from a recent snapshot. The adapter uses the Herdr browser profile and has its own MCP namespace. Native app browser sessions, Chrome extension permissions, and the Codex browser JavaScript runtime are separate integrations.
+
 ### Offline skills and MCP
 
 Pi lists the installed guides and servers on startup. It reads selected skills from the newest stable cached Codex plugins for coding standards, acceptance criteria and capsule verification. The local standards server reads individual rules from that same plugin and runs its existing comment scanner on one project file at a time. Run `yorha pi qwen "Use coding-standards. Call mcp__standards__comments on price.js and check the applicable rule with mcp__standards__rule."` Replace the filename with one from your repo. Add `--events` before the model for a JSON event stream containing task and tool data. Keep it private.

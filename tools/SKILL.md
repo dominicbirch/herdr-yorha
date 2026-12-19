@@ -7,6 +7,8 @@ Use `~/.local/bin/yorha` in Herdr Desktop. Use normal host permissions for brows
 
 ## Browser and visuals
 
+Inside Herdr, use the configured `herdr-browser` MCP server when available. Start with `tabs_context` or `tabs_context_mcp`. To show an HTTP(S) page, call `tabs_create` with its URL. Use the returned numeric `tabId` for `navigate`, `read_page`, `get_page_text`, `form_input`, and `computer` (screenshot or left_click by reference). Read the page before referring to an element. These tools control the browser beside this session. Use the official browser tool when the person asks specifically for their Chrome profile.
+
 Start with `yorha tabs`. Browsers are scoped to the calling Herdr tab. If Codex resumed with a stale HC_TERMINAL_ID, identify this exact session in `hc ls --table` and confirm its title and location with `hc get TERMINAL` before running `yorha attach TERMINAL`. If ambiguous, ask. Never guess from focus or take over another session's browser. For the terminal-browser skill in Herdr use `terminal-browser open URL --split right`, `terminal-browser ls` and `terminal-browser action --tab ID -- snapshot`.
 
 For an interactive visual, write a standalone HTML document in a fresh local folder with inline CSS, JavaScript and data. Keep it offline, use textContent for data labels and preview it using `yorha show /absolute/path.html`. Open a requested web or localhost page with `yorha show URL`. This creates a real browser beside this terminal.

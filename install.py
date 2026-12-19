@@ -128,7 +128,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     shutil.copyfile(ROOT / "mods/yorha-side/drop.js", mods / "yorha-side/drop.js")
     tools = stage / "yorha-tools"
     tools.mkdir()
-    for name in ("yorha.py", "browser.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
+    for name in ("yorha.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
                  "bridge.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()

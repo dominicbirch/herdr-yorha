@@ -117,7 +117,7 @@ class Datadog:
         return result(json.loads(response.stdout))
 
 
-def serve(backend):
+def serve(backend, name="yorha-account"):
     for line in sys.stdin:
         request = json.loads(line)
         if "id" not in request:
@@ -127,7 +127,7 @@ def serve(backend):
             method = request.get("method")
             if method == "initialize":
                 value = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
-                         "serverInfo": {"name": "yorha-account", "version": "1"}}
+                         "serverInfo": {"name": name, "version": "1"}}
             elif method == "tools/list":
                 value = {"tools": backend.list_tools()}
             elif method == "tools/call":
