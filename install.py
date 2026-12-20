@@ -128,7 +128,8 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
     for mod in ("yorha-side", "yorha-pane", "yorha-tabs"):
         shutil.copyfile(board / "names.js", mods / mod / "names.js")
-    shutil.copyfile(ROOT / "mods/yorha-side/drop.js", mods / "yorha-side/drop.js")
+    for name in ("drop.js", "companion-tabs.js"):
+        shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
     tools = stage / "yorha-tools"
     tools.mkdir()
     for name in ("yorha.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
