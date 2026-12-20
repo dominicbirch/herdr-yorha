@@ -95,6 +95,10 @@ After selecting YoRHa, run `herdr-app status`. If the layout is different, selec
 
 For the authorised Duel work profile, replace `--project-root` with `--duel-root` throughout and use the organisation checkout directory. `--channel-id` optionally pins the Slack queue to its identifier. Repeat it on each update. Put `.codex/worktrees` beside that directory. Provide `/usr/bin/gh` for GitHub requests, `/usr/bin/fish` for the alternate environment lookup and `/usr/bin/xdg-open` for links. Check `gh auth status` privately. The board reads `LINEAR_API_KEY` from its environment or Fish. Check presence only. Install the organisation’s deep-review plugin and Linear access in both agent clients, and Slack access in Codex for the watcher. Without access, record a blocked integration. Do not request colleagues’ credentials.
 
+On the work profile only, an owner may provide a separately installed 2B launcher with `--companion /absolute/path/to/2b`. Review the launcher and its files first. The installer pins its digest and path. Use the same arguments at preview, installation and verification. Re-register after an upgrade or use `--remove-companion`. An absent, modified or unsafe executable disappears from `yorha harnesses`. The personal profile removes the registration. A running chat keeps its own session until you close it.
+
+In the local picker, **R** chooses Qwen reasoning for the next launch. The default preserves the existing Qwen settings and lets 2B choose its own effort. Low adds up to 1,024 thinking tokens and high up to 4,096. The switch does not apply to Kimi Linear. Use `yorha ask --no-memory --reasoning high qwen` to check a synthetic question without project notes. For an installed 2B, check `yorha companion` with `/models` and `/quit`. Add `--pet` on a graphical desktop with PySide6 to try the floating helper.
+
 My work loads the issue description, labels and discussion when you open a card. The status picker uses the same local Linear credential. A new selection writes directly to Linear and needs issue update permission. For setup verification, open the picker and dismiss it with Escape. Use synthetic issues for save tests.
 
 ### 3. Install the browser if selected
@@ -179,12 +183,13 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 18 Dec 2026
+**Updated:** 20 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 20 Dec 2026 — Added Qwen thinking budgets, text requests without project notes and optional verified 2B registration for work profiles.
 - 19 Dec 2026 — Added a tab-scoped browser MCP adapter for agent clients.
 - 18 Dec 2026 — Added an opt-in 32K Qwen context for both coding harnesses.
 - 18 Dec 2026 — Added selected account clients, bounded tool discovery and native workflow skills.

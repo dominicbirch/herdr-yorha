@@ -108,6 +108,16 @@ Use `yorha opencode qwen` for an interactive session, or `yorha opencode kimi "R
 
 The local tools share one GPU lock. Exit the coding agent to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
 
+### Thinking and the optional 2B companion
+
+Press **R** in Local, Pi, Evil OpenCode or Plan locally to cycle through the Qwen settings for this launch. High allows 4,096 thinking tokens and low allows 1,024. Both leave space for the answer. The original default is off. Kimi Linear uses its own template and has no thinking switch.
+
+Use `yorha ask --reasoning high --no-memory qwen < task.txt` for an isolated question without local notes. Chat, Pi and Evil OpenCode take the same reasoning option. Qwen text requests with thinking use a 16K context. Existing GPU locking and Bubblewrap boundaries apply.
+
+On the work profile, add `--companion /absolute/path/to/2b` to the preview and install arguments to register a reviewed, owner-controlled launcher. The installer records its path and SHA-256. Re-register after changing the launcher, or pass `--remove-companion` to forget it. The personal profile drops the setting. A missing or changed launcher is hidden on the next menu refresh.
+
+Choose **2B · local** in the new tab menu, press **B** in Local, or run `yorha companion --pet`. Use `/pet` to hide the helper, `/models` for local options and `/quit` to close the chat. The companion defaults to automatic effort. The R selector overrides that default. This is a separate local program and requires the private pilot to be installed.
+
 ### Sandbox boundaries
 
 Use the YoRHa launchers. Direct invocations of other programs have their own settings. Each inference process, coding agent and render runs in [Bubblewrap](https://github.com/containers/bubblewrap) with a private network, isolated processes, temporary home and temporary files. If isolation fails, the command stops. Keep the host kernel, GPU drivers, runtimes and weights trusted. The sandboxes share the Linux kernel.

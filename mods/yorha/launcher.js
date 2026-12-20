@@ -2,7 +2,7 @@ import { InputState } from "gpui-base";
 import { agents, appHome, closeOverlay, exec, focused, openOverlay, props, run, spaces, theme } from "herdr";
 import { localHarnesses } from "./harnesses.js";
 import { agentIcon, button, col, duelFolder, field, fill, load, mono, row, tag, text, visit } from "./ui.js";
-import { actions, choices, destination, watcherName } from "./tasks.js";
+import { actions, choiceKey, choices, destination, watcherName } from "./tasks.js";
 import { duelEnabled, reviewChannel } from "./local.js";
 import { onCallTask, workflows } from "./oncall.js";
 
@@ -48,6 +48,7 @@ export class Launcher {
   constructor(cx) {
     const { action, subject } = props();
     this.action = action;
+    this.reasoning = "default";
     this.subject = subject;
     this.folder = ["local", "outline", "remote", "pi", "opencode"].includes(action) ? localFolder() : duelFolder();
     if (action === "local") cx.spawn(async cx => {
@@ -140,10 +141,15 @@ export class Launcher {
     const t = theme(), pr = this.target;
     if (this.action === "oncall") return this.onCall(t);
     const [title, summary] = actions[this.action];
+    const canThink = ["local", "pi", "opencode", "outline"].includes(this.action);
+    const toggleReasoning = cx => {
+      this.reasoning = { default: "high", high: "low", low: "off", off: "default" }[this.reasoning];
+      cx.notify();
+    };
     const watcher = this.action === "watch" && activeWatcher();
     const rows = watcher
       ? [{ label: "Focus watcher", detail: watcher.space_name, argv: ["codex"] }]
-      : this.input && !pr ? [] : choices(this.action, pr || this.subject, reviewChannel, this.harnesses);
+      : this.input && !pr ? [] : choices(this.action, pr || this.subject, reviewChannel, this.harnesses, this.reasoning);
     const cancel = () => closeOverlay(props().overlay);
     return col(rows.length > 6 ? 9 : 13)
       .id("session-launcher")
@@ -151,15 +157,20 @@ export class Launcher {
       .on_key_down((e, cx) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt || e.modifiers.shift) return;
         if (e.key === "escape") cancel();
-        else if (rows.length && /^[1-9]$/.test(e.key) && rows[e.key - 1] && !this.inputFocused)
-          this.start(rows[e.key - 1], pr);
-        else return;
+        else if (canThink && e.key === "r") toggleReasoning(cx);
+        else {
+          const choice = e.key && !this.inputFocused && rows.find((item, i) => choiceKey(item, i) === e.key);
+          if (!choice) return;
+          this.start(choice, pr);
+        }
         cx.stop_propagation();
       })
       .w_full()
       .p(20)
       .bg(t.popover)
-      .child(row().child(mono("LOCAL SESSION", t.accent)).child(fill()).child(button("cancel", "Esc  ·  Cancel", cancel)))
+      .child(row().child(mono("LOCAL SESSION", t.accent)).child(fill())
+        .when(canThink, r => r.child(button("thinking", "R  ·  Qwen reasoning  " + this.reasoning, (_, cx) => toggleReasoning(cx))))
+        .child(button("cancel", "Esc  ·  Cancel", cancel)))
       .child(text(title + (this.action === "delegate" ? "   /   " + this.subject : ""), 20).font_semibold())
       .child(text(watcher ? "A Codex watcher is already open." : summary, 13, t.muted).line_height("19px"))
       .when(!!this.input, e => e.child(row()
@@ -181,7 +192,7 @@ export class Launcher {
           .bg(t.surface)
           .hover(s => s.bg(t.selected))
           .on_click(() => this.start(choice, pr))
-          .child(mono(i + 1, t.dim, 12))
+          .child(mono(choiceKey(choice, i).toUpperCase(), t.dim, 12))
           .child(choice.tool ? mono("◆", t.accent) : agentIcon(choice.argv[0]))
           .child(text(choice.label, 14).font_medium())
           .child(fill())

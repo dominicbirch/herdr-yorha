@@ -233,6 +233,7 @@ export default class YoRHa extends View {
           else if (key === "newtab") newTab();
           else if (key === "browser") localTool("Browser", ["pane"]);
           else if (["local", "remote", "pi", "opencode"].includes(key)) openLauncher(key);
+          else if (duelEnabled && key === "companion") localTool("2B", ["companion", "--pet"]);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
           else if (duelEnabled && key === "telemetry") watchTelemetry();
           else if (duelEnabled && ["oncall", "incident"].includes(key)) openLauncher("oncall", key === "incident" ? "focus" : "");

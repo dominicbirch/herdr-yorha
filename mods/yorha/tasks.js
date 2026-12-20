@@ -84,7 +84,25 @@ function codingChoices(agent) {
     tool: [agent, "--context", "32768", "qwen"] }];
 }
 
-export function choices(action, subject, channel, harnesses = []) {
+export function choiceKey(choice, index) {
+  if (choice.tool?.[0] === "companion") return "b";
+  return "1234567890"[index] || "";
+}
+
+export function choices(action, subject, channel, harnesses = [], reasoning = "default") {
+  const rows = launchOptions(action, subject, channel, harnesses);
+  if (reasoning === "default") return rows;
+  return rows.map(row => {
+    if (!row.tool) return row;
+    const [command, ...args] = row.tool;
+    const qwen = command === "chat" ? args[0] === "qwen"
+      : ["pi", "opencode"].includes(command) && args.at(-1) === "qwen";
+    if (!qwen && command !== "companion") return row;
+    return { ...row, tool: [command, "--reasoning", reasoning, ...args] };
+  });
+}
+
+function launchOptions(action, subject, channel, harnesses) {
   if (action === "pi" || action === "opencode") return codingChoices(action);
   if (action === "remote") {
     const terminal = /^t[0-9a-f]+$/.test(subject) ? [subject] : [];
@@ -109,6 +127,9 @@ export function choices(action, subject, channel, harnesses = []) {
       { label: "Wan 2.2", detail: "5B  ·  text or image → video", tool: ["wan"] },
       { label: "LTX-Video", detail: "2B  ·  image → video", tool: ["ltx"] },
       ...(harnesses.includes("opencode") ? codingChoices("opencode") : []),
+      ...(harnesses.includes("companion") ? [
+        { label: "2B", detail: "Private engineering chat  ·  /pet to hide", tool: ["companion", "--pet"] },
+      ] : []),
     );
     return rows;
   }
