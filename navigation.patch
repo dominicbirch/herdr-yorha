@@ -53,11 +53,12 @@
 +}
 --- a/yorha-side/spaces.js
 +++ b/yorha-side/spaces.js
-@@ -4,7 +4,14 @@
+@@ -4,7 +4,15 @@
  // switch, right-click for its menu, drag to reorder.
 
 -import { div, svg } from "gpui-kit";
 +import { div, image, svg } from "gpui-kit";
++import { companionArt } from "./companion-art.js";
 +import { companionTabIds, tabLeads } from "./companion-tabs.js";
 +import { SpaceDrop } from "./drop.js";
  import { v_flex, h_flex } from "gpui-base";
@@ -100,12 +101,12 @@
 +        const pane = leads.get(tab.id);
 +        const program = pane?.program;
 +        const companion = companions.has(tab.id);
-+        const icon = companion ? "mods/yorha/companion.svg" : program?.icon || "mods/workspace-chrome/terminal.svg";
++        const icon = companion ? companionArt.icon : program?.icon || "mods/workspace-chrome/terminal.svg";
 +        const label = (tab.named && tab.name) || pane?.name || (companion && "2B") || program?.name || tab.name || "Terminal";
 +        return h_flex().id(`space-tab-${tab.id}`).h(26).pl(28).pr(8).gap(6).rounded(5).items_center()
 +          .when(r.w.active && tab.active, el => el.bg(t.selected)).hover(el => el.bg(t.hover)).cursor_pointer()
 +          .accessibility_label(`Open ${label} in ${r.w.name}`).on_click(() => run("tab.select", { id: tab.id }))
-+          .child(companion || !program?.icon || program.tint ? svg(icon).size(14).flex_none().text_color(t.muted) : image(icon).size(14).flex_none())
++          .child((companion ? companionArt.tint : !program?.icon || program.tint) ? svg(icon).size(14).flex_none().text_color(t.muted) : image(icon).size(14).flex_none())
 +          .child(div().min_w(0).truncate().text_size(12).text_color(t.foreground).child(label));
 +      }));
      };

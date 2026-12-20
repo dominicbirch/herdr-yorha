@@ -1,3 +1,4 @@
+import { companionArt } from "./companion-art.js";
 const names = { pi: "Pi", opencode: "Evil OpenCode", companion: "2B" };
 
 export async function localHarnesses(exec, home) {
@@ -16,7 +17,7 @@ export function menuAgents(agents, available, remote) {
   const standalone = agents.filter(a => a.installed || !available.includes(a.key));
   return [...standalone, ...available.map(key => ({
     key: "local-" + key, name: names[key] + " · local",
-    icon: key === "companion" ? "mods/yorha/companion.svg" : "icons/" + key + ".svg",
-    installed: true, tint: true, command: "yorha." + key,
+    icon: key === "companion" ? companionArt.icon : "icons/" + key + ".svg",
+    installed: true, tint: key === "companion" ? companionArt.tint : true, command: "yorha." + key,
   }))];
 }
