@@ -159,7 +159,8 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("Provide the companion icon as a PNG.")
         programs["2b"].update(icon=stage_image(stage, "my-icons/yorha-2b", "png", data), tint=False)
-    art = {key: programs["2b"][key] for key in ("icon", "tint") if key in programs["2b"]}
+    art = {"icon": programs["2b"].get("icon") or "mods/yorha/companion.svg",
+           "tint": programs["2b"].get("tint", True)}
     for mod in (board, mods / "yorha-side", mods / "yorha-new-menu"):
         (mod / "companion-art.js").write_text(f"export const companionArt = {json.dumps(art)};\n")
     program_file.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
