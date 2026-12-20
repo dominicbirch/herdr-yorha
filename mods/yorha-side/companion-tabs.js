@@ -11,3 +11,12 @@ export function companionTabIds(terminals, panes) {
   }
   return new Set(panes.filter(pane => companions.has(pane.terminal)).map(pane => pane.tab));
 }
+
+export function tabLeads(panes) {
+  const leads = new Map();
+  for (const pane of panes) {
+    const lead = leads.get(pane.tab);
+    if (!lead || (!lead.program?.agent && pane.program?.agent)) leads.set(pane.tab, pane);
+  }
+  return leads;
+}

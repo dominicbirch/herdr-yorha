@@ -133,7 +133,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     tools = stage / "yorha-tools"
     tools.mkdir()
     for name in ("yorha.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
-                 "bridge.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
+                 "bridge.mjs", "harness-status.mjs", "opencode-status.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()
     shutil.copyfile(ROOT / "tools/SKILL.md", tools / "yorha-local/SKILL.md")
@@ -147,6 +147,15 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
         start_folder = str(start_folder)
         (tools / "start.json").write_text(json.dumps(start_folder) + "\n")
     icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
+    program_file = stage / "programs.json"
+    existing = program_file if program_file.exists() else home / "programs.json"
+    settings = json.loads(existing.read_text()) if existing.exists() else {}
+    programs = settings.setdefault("programs", {})
+    for key, label, icon in (("2b", "2B", "mods/yorha/companion.svg"),
+                             ("qwen", "Qwen", "icons/agent.svg"), ("kimi", "Kimi", "icons/agent.svg")):
+        programs.setdefault(key, {"name": label, "icon": icon, "tint": True})
+    program_file.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
         f"export const duelEnabled = {json.dumps(duel)};\n"

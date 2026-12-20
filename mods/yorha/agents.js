@@ -1,3 +1,4 @@
+import { image, svg } from "gpui-kit";
 import { agents, panes, run, spaces, theme } from "herdr";
 import { agentIcon, button, card, col, empty, fill, layer, line, matches, mono, row, scroll, tag, text, visit } from "./ui.js";
 import { openLauncher, watchTelemetry } from "./launcher.js";
@@ -35,7 +36,9 @@ function sessionRow(agent, pane, context, wide) {
     .border(1)
     .border_color(agent.status === "blocked" ? t.blocked : t.border)
     .child(row(9).w(wide ? 134 : 28).flex_none()
-      .child(agentIcon(["codex", "claude"].includes(key) ? key : "agent", 22))
+      .child(agent.program?.icon
+        ? (agent.program.tint ? svg(agent.program.icon).text_color(t.muted) : image(agent.program.icon)).size(22).flex_none()
+        : agentIcon("agent", 22))
       .when(wide, e => e.child(text(provider, 13, t.muted).font_medium().truncate())))
     .child(col(6).flex_1().id("focus-" + agent.address).cursor_pointer().on_click(focus)
       .tooltip(location)

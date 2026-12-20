@@ -60,6 +60,11 @@ def answer(model, prompt, history, *, recall=True, reasoning="off"):
     print(reply, flush=True)
 
 
+def agent_status(app, state):
+    if sys.stdout.isatty() and sys.stderr.isatty():
+        print(f"\033]7501;state={state}:app={app}\033\\", end="", file=sys.stderr, flush=True)
+
+
 def conversation(model, initial, reasoning):
     print(f"\n◆  {MODELS[model][0]}   /   local only   ·   {project()}")
     print("Drafts and analysis · no automatic tools or writes")
@@ -89,7 +94,9 @@ def conversation(model, initial, reasoning):
             document = "\n\nDocument:\n" + path.read_text()
             print("Attached for your next question.")
         else:
+            agent_status(model, "working")
             answer(model, line + document, history, reasoning=reasoning)
+            agent_status(model, "done")
             document = ""
 
 
@@ -196,7 +203,20 @@ def main():
     if args.command in ("pi", "opencode"):
         if args.context == QWEN_EXTENDED_CONTEXT and args.model != "qwen":
             parser.error("The 32K context option requires Qwen.")
-        selected = choose_servers(args.mcp, not args.prompt and sys.stdin.isatty())
+        if not args.events:
+            agent_status(args.command, "idle")
+        try:
+            selected = choose_servers(args.mcp, not args.prompt and sys.stdin.isatty())
+            if not args.events:
+                agent_status(args.command, "working")
+            if args.command == "pi":
+                pi(args.model, args.prompt, args.edit, args.events, selected, args.context, args.reasoning)
+            else:
+                opencode(args.model, args.prompt, args.events, selected, args.context, args.reasoning)
+        finally:
+            if not args.events:
+                agent_status(args.command, "clear")
+        return
     if args.command == "remote":
         remote(args.operation, args.terminal)
     elif args.command == "attach":
@@ -213,10 +233,6 @@ def main():
         print(json.dumps(options))
     elif args.command == "companion":
         companion.launch(TOOLS / "profile.json", args.pet, args.reasoning)
-    elif args.command == "opencode":
-        opencode(args.model, args.prompt, args.events, selected, args.context, args.reasoning)
-    elif args.command == "pi":
-        pi(args.model, args.prompt, args.edit, args.events, selected, args.context, args.reasoning)
     elif args.command == "show":
         show(args.page)
     elif args.command == "pane":
@@ -229,7 +245,11 @@ def main():
         else:
             notes(args.action, args.text)
     elif args.command == "chat":
-        conversation(args.model, args.prompt, args.reasoning)
+        agent_status(args.model, "idle")
+        try:
+            conversation(args.model, args.prompt, args.reasoning)
+        finally:
+            agent_status(args.model, "clear")
     elif args.command == "ask":
         prompt = args.prompt or sys.stdin.read(12001)
         if not prompt.strip() or len(prompt) > 12000:
