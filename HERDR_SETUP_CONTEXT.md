@@ -95,6 +95,10 @@ After selecting YoRHa, run `herdr-app status`. If the layout is different, selec
 
 For the authorised Duel work profile, replace `--project-root` with `--duel-root` throughout and use the organisation checkout directory. `--channel-id` optionally pins the Slack queue to its identifier. Repeat it on each update. Put `.codex/worktrees` beside that directory. Provide `/usr/bin/gh` for GitHub requests, `/usr/bin/fish` for the alternate environment lookup and `/usr/bin/xdg-open` for links. Check `gh auth status` privately. The board reads `LINEAR_API_KEY` from its environment or Fish. Check presence only. Install the organisation’s deep-review plugin and Linear access in both agent clients, and Slack access in Codex for the watcher. Without access, record a blocked integration. Do not request colleagues’ credentials.
 
+On the work profile only, an owner may provide a separately installed 2B launcher with `--companion /absolute/path/to/2b`. Review the launcher and its files first. The installer pins its digest and path. Use the same arguments at preview, installation and verification. Re-register after an upgrade or use `--remove-companion`. An absent, modified or unsafe executable disappears from `yorha harnesses`. The personal profile removes the registration. A running chat keeps its own session until you close it. Use `--companion-icon /absolute/path/to/reaction.png` to install local artwork. The profile retains the icon on later upgrades. New interactive 2B, Pi, OpenCode, Qwen and Kimi sessions report activity to Agents. The expanded Spaces sidebar includes each open tab.
+
+In the local picker, **R** chooses Qwen reasoning for the next launch. The default preserves the existing Qwen settings and lets 2B choose its own effort. Low adds up to 1,024 thinking tokens and high up to 4,096. The switch does not apply to Kimi Linear. Use `yorha ask --no-memory --reasoning high qwen` to check a synthetic question without project notes. For an installed 2B, check `yorha companion` with `/models` and `/quit`. Add `--pet` on a graphical desktop with PySide6 to try the floating helper.
+
 My work loads the issue description, labels and discussion when you open a card. The status picker uses the same local Linear credential. A new selection writes directly to Linear and needs issue update permission. For setup verification, open the picker and dismiss it with Escape. Use synthetic issues for save tests.
 
 ### 3. Install the browser if selected
@@ -111,6 +115,7 @@ This installs terminal-browser and disables telemetry and update checks in its l
 ### 4. Add requested capabilities
 
 - **Agent clients.** Install [Codex](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/quickstart) only as requested. Fetch `https://chatgpt.com/codex/install.sh` for Codex or `https://claude.ai/install.sh` for Claude as above. Inspect the script, use `sh` for Codex or `bash` for Claude, then run `codex` or `claude` and let the owner sign in.
+- **Pair chat.** The button needs the separate `herdr` terminal app and [herdr-chat](https://github.com/weicheng-hsu/herdr-chat), both in `~/.local/bin`, plus signed-in Codex and Claude Code. Read its `setup.sh` before running it, then require `herdr-chat doctor` to pass from an empty `herdr` tab. Messages use both accounts. Without these programs, skip this button and use **Pair** for two separate sessions.
 - **Session names.** For local Codex renames, provide system Python `websocket-client`, an active app-server control socket, readable thread writer locks and the supported local state database. Claude Code uses its live process registry and Node.js. Run the pinned Claude Agent SDK installation command in [Desktop prerequisites](README.md#desktop-prerequisites). Use `doctor.py --require names` for both dependencies. Never rename existing sessions as a setup test.
 - **On call.** Work profile only. Enable the private ops-watch plugin for Codex and Claude, supply the Datadog `pup` command and have the owner authenticate for Datadog EU. Verify with `pup --read-only --no-agent auth status`. Page watch uses the global Git name to identify one active responder or the owner's explicit `YORHA_DD_USER_ID` environment setting. It opens provider sessions for assigned pages. Keep normal paging enabled.
 - **Offline models.** On x86-64 Linux check `nvidia-smi`, available memory and `df -h "$HOME"`. Provide an NVIDIA driver compatible with the CUDA 12.8 graphics runtime, Node.js 22.12 or later at `/usr/bin/node`, its package manager npm, Bubblewrap (`bwrap`) with user namespaces, ripgrep (`rg`) and the browser prerequisites. With download approval run `bash local-runtime.sh`. It installs the browser, llama.cpp inference engine, Qwen4, Kimi Linear, the `bge-small-en-v1.5` text embedding model and Pi, the file-aware coding agent.
@@ -179,12 +184,14 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 18 Dec 2026
+**Updated:** 22 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 22 Dec 2026 — Added the optional Pair chat button and its prerequisites.
+- 20 Dec 2026 — Added Qwen thinking budgets, text requests without project notes and optional verified 2B registration for work profiles.
 - 19 Dec 2026 — Added a tab-scoped browser MCP adapter for agent clients.
 - 18 Dec 2026 — Added an opt-in 32K Qwen context for both coding harnesses.
 - 18 Dec 2026 — Added selected account clients, bounded tool discovery and native workflow skills.
@@ -195,3 +202,5 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 - 17 Dec 2026 — Added mandatory isolation for local inference, embeddings and video, with a live check for new hosts.
 - 17 Dec 2026 — Added the optional read-only Evil OpenCode launcher and its local checks.
 - 17 Dec 2026 — Created from the installer, runtime, tool and mod sources, published Herdr guidance and the isolated personal setup exercise. Uses the May 2026 V2 format by Joe Mathews.
+
+- 20 Dec 2026 — Added local agent status, per-space tab navigation, Datadog telemetry reads and configurable companion artwork.

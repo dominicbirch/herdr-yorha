@@ -20,6 +20,8 @@ MODELS = {
     "qwen": ("Qwen4 35B-A3B", "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"),
     "kimi": ("Kimi Linear 48B", "moonshotai_Kimi-Linear-48B-A3B-Instruct-IQ2_M.gguf"),
 }
+REASONING_TOKENS = {"off": 0, "low": 1024, "high": 4096}
+REPLY_TOKENS = 1536
 BGE = "bge-small-en-v1.5-f16.gguf"
 QWEN_SHARDS = (MODELS["qwen"][1], MODELS["qwen"][1].replace("00001-", "00002-"))
 
@@ -126,19 +128,26 @@ def embed(text):
 
 
 @contextmanager
-def language_model(model, context=8192):
+def language_model(model, context=8192, reasoning="off"):
     title, filename = MODELS[model]
+    if reasoning not in REASONING_TOKENS or (reasoning != "off" and model != "qwen"):
+        raise ValueError("Choose off, low or high for Qwen. Kimi Linear supports off only.")
+    options = ["--lazy-mode", "on", "--fit-target", "1536", "-c", str(context), "-b", "512", "-ub", "256"]
+    if reasoning == "off":
+        options += ["--reasoning", "off"]
+    else:
+        options += ["--reasoning", "on", "--reasoning-effort", reasoning, "--reasoning-format", "deepseek",
+                    "--reasoning-budget", str(REASONING_TOKENS[reasoning]), "--no-reasoning-preserve"]
     with gpu() as lock:
-        print(title + " · offline · loading and thinking…", file=sys.stderr, flush=True)
-        with server(filename, ["--lazy-mode", "on", "--fit-target", "1536", "--reasoning", "off",
-                               "-c", str(context), "-b", "512", "-ub", "256"], gpu_lock=lock) as path:
+        print(f"{title} · offline · reasoning {reasoning} · loading…", file=sys.stderr, flush=True)
+        with server(filename, options, gpu_lock=lock) as path:
             yield path
 
 
-def complete(model, messages, tokens=1536):
-    with language_model(model) as path:
+def complete(model, messages, tokens=REPLY_TOKENS, *, reasoning="off"):
+    with language_model(model, 8192 if reasoning == "off" else 16384, reasoning) as path:
         result = request(path, "/v1/chat/completions", {"messages": messages, "model": "local",
-                                                       "temperature": 0.3, "max_tokens": tokens})
+                                                       "temperature": 0.3, "max_tokens": tokens + REASONING_TOKENS[reasoning]})
     answer = result["choices"][0]["message"]["content"]
     if not answer:
         raise ValueError("Empty answer. Try a shorter prompt.")

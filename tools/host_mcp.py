@@ -10,7 +10,7 @@ import sys
 import tempfile
 import threading
 
-from account_mcp import ACCOUNT_TOOLS
+from account_mcp import ACCOUNT_TOOLS, TELEMETRY
 from browser import BROWSER
 
 
@@ -26,6 +26,13 @@ def server_catalog():
     return catalog
 
 
+def tool_names(app):
+    names = [ACCOUNT_TOOLS[app]["name"]]
+    if app == "datadog":
+        names.extend(TELEMETRY)
+    return ", ".join(names)
+
+
 def choose_servers(requested, interactive):
     if not requested and not interactive:
         return {}
@@ -37,7 +44,7 @@ def choose_servers(requested, interactive):
         print("Host MCP servers for this session. Selected tools run with host access.", file=sys.stderr)
         for i, key in enumerate(keys, 1):
             app = catalog[key]
-            detail = "control the browser beside this tab" if app == "browser" else ACCOUNT_TOOLS[app]["name"]
+            detail = "control the browser beside this tab" if app == "browser" else tool_names(app)
             print(f" {i:2}  {key}  ({detail})", file=sys.stderr)
         selection = input("Server numbers (comma separated, Enter for none): ").strip()
         if not selection:
@@ -75,7 +82,7 @@ def host_servers(selected):
             else:
                 command = [sys.executable, "-IB", str(Path(__file__).with_name("account_mcp.py")), app]
                 child_env = env
-                detail = ACCOUNT_TOOLS[app]["name"]
+                detail = tool_names(app)
             listener = stack.enter_context(socket.socket(socket.AF_UNIX))
             listener.bind(f"{tmp}/{index}")
             listener.listen()

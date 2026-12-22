@@ -53,12 +53,17 @@
 +}
 --- a/yorha-side/spaces.js
 +++ b/yorha-side/spaces.js
-@@ -5,6 +5,12 @@
+@@ -4,7 +4,15 @@
+ // switch, right-click for its menu, drag to reorder.
 
- import { div, svg } from "gpui-kit";
+-import { div, svg } from "gpui-kit";
++import { div, image, svg } from "gpui-kit";
++import { companionArt } from "./companion-art.js";
++import { companionTabIds, tabLeads } from "./companion-tabs.js";
 +import { SpaceDrop } from "./drop.js";
  import { v_flex, h_flex } from "gpui-base";
- import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
++import { spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 +
 +function openNewSpace(machine) {
 +  if (machine) run("space.new", { machine });
@@ -66,20 +71,47 @@
 +}
 
  // Where a space is now: its first terminal's live folder, else where it was made.
-@@ -119,4 +125,5 @@
+@@ -119,4 +126,5 @@
      this.shown = new Set(spaces().map((s) => s.id));
      this.born = {};
 +    this.drop = new SpaceDrop(cx);
      this.pressed = null;
      this.over = null;
-@@ -351,5 +358,5 @@
+@@ -351,5 +359,5 @@
 
    menu(w) {
 -    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
 +    openOverlay({ mod: "yorha-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
    }
 
-@@ -467,10 +474,10 @@
+@@ -412,7 +420,25 @@
+     const rows = this.ordered(sp, ms);
+     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
++    const visiblePanes = collapsed ? [] : panes();
++    const leads = tabLeads(visiblePanes);
++    const companions = collapsed ? new Set() : companionTabIds(terminals(), visiblePanes);
+     const draw = r => {
+       const fill = markFill(t, colors[r.w.id]);
+-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
++      if (collapsed) return this.compact(r, t, fill);
++      const row = this.row(r, t, fill, fromIndex, sp);
++      const tabs = r.w.tabs.filter(tab => !tab.settled);
++      if (!tabs.length) return row;
++      return v_flex().flex_none().child(row).children(tabs.map(tab => {
++        const pane = leads.get(tab.id);
++        const program = pane?.program;
++        const companion = companions.has(tab.id);
++        const icon = companion ? companionArt.icon : program?.icon || "mods/workspace-chrome/terminal.svg";
++        const label = (tab.named && tab.name) || pane?.name || (companion && "2B") || program?.name || tab.name || "Terminal";
++        return h_flex().id(`space-tab-${tab.id}`).h(26).pl(28).pr(8).gap(6).rounded(5).items_center()
++          .when(r.w.active && tab.active, el => el.bg(t.selected)).hover(el => el.bg(t.hover)).cursor_pointer()
++          .accessibility_label(`Open ${label} in ${r.w.name}`).on_click(() => run("tab.select", { id: tab.id }))
++          .child((companion ? companionArt.tint : !program?.icon || program.tint) ? svg(icon).size(14).flex_none().text_color(t.muted) : image(icon).size(14).flex_none())
++          .child(div().min_w(0).truncate().text_size(12).text_color(t.foreground).child(label));
++      }));
+     };
+     // Where the active space's row lands among the children this returns: the list scrolls by its direct
+@@ -467,10 +493,10 @@
                .child(repair?.busy ? "Connecting…" : "Connect"))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
 -            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
@@ -92,13 +124,13 @@
 +        .on_click(() => openNewSpace(m))
          .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
            .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-@@ -569,4 +576,5 @@
+@@ -569,4 +595,5 @@
        })
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))
        .child(
          h_flex()
-@@ -596,4 +604,5 @@
+@@ -596,4 +623,5 @@
        .on_click(() => run("space.select", { id: w.id }))
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))

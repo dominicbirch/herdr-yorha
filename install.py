@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 
+from tools import companion
+
 ROOT = Path(__file__).resolve().parent
 CLONES = {
     "yorha-side": "mods/sheet-side",
@@ -19,6 +21,7 @@ CLONES = {
 }
 DUEL_COMMANDS = {"yorha." + action for action in (
     "work", "reviews", "review", "watch", "evidence", "statuses", "oncall", "incident", "telemetry")}
+EXECUTABLES = {Path("yorha-tools/yorha.py"), Path("yorha-tools/pair_chat.py")}
 
 
 def stage_image(stage, stem, extension, data):
@@ -107,7 +110,8 @@ def configure_commands(home, stage, duel):
         menu.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
 
-def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, start_folder=None, *, duel=True):
+def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, start_folder=None, *, duel=True,
+            launcher=None, remove_companion=False, companion_icon=None):
     mods = stage / "mods"
     for name, origin in CLONES.items():
         target = mods / name
@@ -120,21 +124,23 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     board = mods / "yorha"
     board.mkdir()
     for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js", "oncall.js",
-                 "ui.js", "link.js", "mark.svg", "source.py", "mod.json", "harnesses.js", "names.js", "status.js"):
+                 "ui.js", "link.js", "mark.svg", "companion.svg", "source.py", "mod.json", "harnesses.js", "names.js", "status.js"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
     for mod in ("yorha-side", "yorha-pane", "yorha-tabs"):
         shutil.copyfile(board / "names.js", mods / mod / "names.js")
-    shutil.copyfile(ROOT / "mods/yorha-side/drop.js", mods / "yorha-side/drop.js")
+    for name in ("drop.js", "companion-tabs.js"):
+        shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
     tools = stage / "yorha-tools"
     tools.mkdir()
-    for name in ("yorha.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
-                 "bridge.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
+    for name in ("yorha.py", "pair_chat.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
+                 "bridge.mjs", "harness-status.mjs", "opencode-status.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()
     shutil.copyfile(ROOT / "tools/SKILL.md", tools / "yorha-local/SKILL.md")
     (tools / "root.json").write_text(json.dumps(str(folder)) + "\n")
-    (tools / "profile.json").write_text(json.dumps({"duel": duel}) + "\n")
+    settings = companion.configure(home / "yorha-tools/profile.json", duel, launcher, remove_companion)
+    (tools / "profile.json").write_text(json.dumps(settings) + "\n")
     saved_start = home / "yorha-tools/start.json"
     if start_folder is None and saved_start.is_file():
         start_folder = json.loads(saved_start.read_text())
@@ -142,6 +148,24 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
         start_folder = str(start_folder)
         (tools / "start.json").write_text(json.dumps(start_folder) + "\n")
     icons = stage_agent_icons(home, stage, codex=codex_icon, claude=claude_icon)
+    program_file = stage / "programs.json"
+    existing = program_file if program_file.exists() else home / "programs.json"
+    settings = json.loads(existing.read_text()) if existing.exists() else {}
+    programs = settings.setdefault("programs", {})
+    for key, label, icon in (("2b", "2B", "mods/yorha/companion.svg"),
+                             ("qwen", "Qwen", "icons/agent.svg"), ("kimi", "Kimi", "icons/agent.svg")):
+        programs.setdefault(key, {"name": label, "icon": icon, "tint": True})
+    if companion_icon:
+        data = companion_icon.read_bytes()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("Provide the companion icon as a PNG.")
+        programs["2b"].update(icon=stage_image(stage, "my-icons/yorha-2b", "png", data), tint=False)
+    art = {"icon": programs["2b"].get("icon") or "mods/yorha/companion.svg",
+           "tint": programs["2b"].get("tint", True)}
+    for mod in (board, mods / "yorha-side", mods / "yorha-new-menu"):
+        (mod / "companion-art.js").write_text(f"export const companionArt = {json.dumps(art)};\n")
+    program_file.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+
     (board / "local.js").write_text(
         f"export const defaultFolder = {json.dumps(str(folder))};\n"
         f"export const duelEnabled = {json.dumps(duel)};\n"
@@ -195,7 +219,7 @@ def install(home, stage, check):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".yorha-", delete=False) as tmp:
             tmp.write((stage / path).read_bytes())
-            if path == Path("yorha-tools/yorha.py"):
+            if path in EXECUTABLES:
                 os.fchmod(tmp.fileno(), 0o700)
         os.replace(tmp.name, dest)
 
@@ -234,9 +258,13 @@ if __name__ == "__main__":
     roots.add_argument("--duel-root", type=Path, help="Enable the Duel work and review integrations")
     parser.add_argument("--start-folder", type=Path, help="Open this local folder when YoRHa loads")
     parser.add_argument("--channel-id", default="")
+    parser.add_argument("--companion-icon", type=Path, help="Local PNG for 2B in menus and agent lists")
     parser.add_argument("--codex-icon", type=Path, help="Local OpenAI desktop PNG for Codex")
     parser.add_argument("--claude-icon", type=Path, help="Local Claude desktop PNG for Claude Code")
     parser.add_argument("--wallpaper", type=Path, help="Local JPEG or PNG behind boards and terminals")
+    assistant = parser.add_mutually_exclusive_group()
+    assistant.add_argument("--companion", type=Path, help="Pin a local 2B launcher for the work profile")
+    assistant.add_argument("--remove-companion", action="store_true")
     parser.add_argument("--link-tools", action="store_true", help="Link the CLI and Codex/Claude skill")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
@@ -255,7 +283,8 @@ if __name__ == "__main__":
         tool_links(home, True)
     with tempfile.TemporaryDirectory() as stage:
         prepare(home, Path(stage), folder, args.channel_id, args.codex_icon, args.claude_icon, args.wallpaper,
-                start, duel=args.duel_root is not None)
+                start, duel=args.duel_root is not None, launcher=args.companion,
+                remove_companion=args.remove_companion, companion_icon=args.companion_icon)
         install(home, Path(stage), args.check)
         if args.link_tools and not args.check:
             tool_links(home, False)

@@ -8,7 +8,7 @@ import tempfile
 from host_mcp import host_servers
 from knowledge import configure, resources
 from memory import memory
-from models import DATA, MODELS, language_model
+from models import DATA, MODELS, REASONING_TOKENS, REPLY_TOKENS, language_model
 from sandbox import sandbox
 
 DEFAULT_CONTEXT = 16384
@@ -50,8 +50,8 @@ def project_notes(prompt):
     return ""
 
 
-def isolated(model, agent, flags, mounts, env, context):
-    with language_model(model, context) as socket:
+def isolated(model, agent, flags, mounts, env, context, reasoning):
+    with language_model(model, context, reasoning) as socket:
         mounts.extend(["--ro-bind", socket.parent, "/model",
                        "--ro-bind", Path(__file__).with_name("bridge.mjs"), "/bridge.mjs"])
         command = ["/usr/bin/node", "/bridge.mjs", agent, *flags]
@@ -59,7 +59,7 @@ def isolated(model, agent, flags, mounts, env, context):
         subprocess.run(sandbox(command, mounts, cwd="/workspace", env=env), check=True, env={})
 
 
-def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT):
+def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT, reasoning="off"):
     mounts = workspace(Path.cwd(), edit)
     if not (DATA / "pi/node_modules/.bin/pi").is_file():
         raise ValueError("Install Pi in the YoRHa data directory.")
@@ -67,7 +67,7 @@ def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT
     provider = {
         "baseUrl": ENDPOINT, "api": "openai-completions", "apiKey": "local",
         "compat": {"supportsDeveloperRole": False, "supportsStore": False},
-        "models": [{"id": model, "name": title, "contextWindow": context, "maxTokens": 1536}],
+        "models": [{"id": model, "name": title, "contextWindow": context, "maxTokens": REPLY_TOKENS + REASONING_TOKENS[reasoning]}],
     }
     flags = ["--offline", "--no-session", "--no-approve", "--no-extensions", "--no-skills",
              "--no-themes", "--no-prompt-templates", "--no-context-files", "--provider", "yorha",
@@ -81,21 +81,24 @@ def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT
         flags[tools_index] += "".join(",mcp__" + name + "__*" for name in extra)
         instructions = configure(Path.cwd(), Path(config), mounts, flags, extra)
         flags.extend(["--append-system-prompt", instructions + project_notes(prompt)])
+        if sys.stderr.isatty() and sys.stdout.isatty() and not events:
+            mounts.extend(["--ro-bind", Path(__file__).with_name("harness-status.mjs"), "/pi-status.mjs"])
+            flags.extend(["--extension", "/pi-status.mjs"])
         if events:
             flags.extend(["--mode", "json"])
         if prompt:
             flags.extend(["--print", "--", prompt])
         (Path(config) / "models.json").write_text(json.dumps({"providers": {"yorha": provider}}))
         mounts.extend(["--ro-bind", DATA / "pi", "/pi", "--bind", config, "/config"])
-        isolated(model, "pi", flags, mounts, {"PI_CODING_AGENT_DIR": "/config", "PI_OFFLINE": "1"}, context)
+        isolated(model, "pi", flags, mounts, {"PI_CODING_AGENT_DIR": "/config", "PI_OFFLINE": "1"}, context, reasoning)
 
 
-def opencode_config(model, servers, context):
+def opencode_config(model, servers, context, reasoning="off"):
     provider = {
         "name": "YoRHa", "npm": "@ai-sdk/openai-compatible",
         "options": {"baseURL": ENDPOINT, "apiKey": "local"},
         "models": {model: {"name": MODELS[model][0], "tool_call": True,
-                           "limit": {"context": context, "output": 1536}}},
+                           "limit": {"context": context, "output": REPLY_TOKENS + REASONING_TOKENS[reasoning]}}},
     }
     mcp = {}
     for name, server in servers.items():
@@ -116,7 +119,7 @@ def opencode_config(model, servers, context):
     }
 
 
-def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT):
+def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT, reasoning="off"):
     if not OPENCODE.is_file() or not os.access(OPENCODE, os.X_OK):
         raise ValueError("Missing /usr/bin/evil-opencode. Install the optional fork or select Pi.")
     # This fork loads project settings even with OPENCODE_DISABLE_PROJECT_CONFIG set.
@@ -135,7 +138,11 @@ def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT
         instructions = instructions.replace("mcp__standards__", "standards_")
         instructions += "\nThe selected read-only project is in project/. Prefix all file paths with project/."
         (config / "instructions.md").write_text(instructions + project_notes(prompt))
-        (config / "opencode.json").write_text(json.dumps(opencode_config(model, servers, context)))
+        settings = opencode_config(model, servers, context, reasoning)
+        if sys.stderr.isatty() and sys.stdout.isatty() and not events:
+            mounts.extend(["--ro-bind", Path(__file__).with_name("opencode-status.mjs"), "/opencode-status.mjs"])
+            settings["plugin"] = ["file:///opencode-status.mjs"]
+        (config / "opencode.json").write_text(json.dumps(settings))
         mounts.extend(["--ro-bind", config, "/config"])
         flags = []
         if prompt:
@@ -144,4 +151,4 @@ def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT
             "OPENCODE_CONFIG": "/config/opencode.json", "OPENCODE_DISABLE_DEFAULT_PLUGINS": "1",
             "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_PROJECT_CONFIG": "1", "OPENCODE_DISABLE_MODELS_FETCH": "1",
-        }, context)
+        }, context, reasoning)

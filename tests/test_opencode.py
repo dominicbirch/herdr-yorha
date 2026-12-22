@@ -69,7 +69,7 @@ class OpenCodeTest(unittest.TestCase):
             start.return_value.__enter__.return_value = self.folder / "model.sock"
             harness.opencode("kimi", "--share")
             run.assert_called_once()
-            start.assert_called_once_with("kimi", 16384)
+            start.assert_called_once_with("kimi", 16384, "off")
 
     def test_long_context_reaches_provider_and_inference_for_both_harnesses(self):
         (self.folder / "pi/node_modules/.bin").mkdir(parents=True)
@@ -81,19 +81,21 @@ class OpenCodeTest(unittest.TestCase):
             if (config / "models.json").exists():
                 model = json.loads((config / "models.json").read_text())["providers"]["yorha"]["models"][0]
                 self.assertEqual(model["contextWindow"], 32768)
+                self.assertEqual(model["maxTokens"], 5632)
             else:
                 model = json.loads((config / "opencode.json").read_text())["provider"]["yorha"]["models"]["qwen"]
                 self.assertEqual(model["limit"]["context"], 32768)
+                self.assertEqual(model["limit"]["output"], 5632)
 
         for agent in ("opencode", "pi"):
             with (self.subTest(agent=agent), patch.object(harness, "OPENCODE", Path(sys.executable)),
                   patch.object(harness, "DATA", self.folder), patch.object(harness, "language_model") as start,
                   patch.object(harness.subprocess, "run", side_effect=inspect) as run,
-                  patch.object(sys, "argv", ["yorha", agent, "--context", "32768", "qwen", "task"])):
+                  patch.object(sys, "argv", ["yorha", agent, "--reasoning", "high", "--context", "32768", "qwen", "task"])):
                 start.return_value.__enter__.return_value = self.folder / "model.sock"
                 yorha.main()
                 run.assert_called_once()
-                start.assert_called_once_with("qwen", 32768)
+                start.assert_called_once_with("qwen", 32768, "high")
 
     def test_unsupported_models_and_write_flags_are_rejected(self):
         for args in (["--edit", "qwen"], ["hosted/model"], ["--context", "32768", "kimi"]):
