@@ -98,23 +98,47 @@ class CodexApp:
         return {key: value for key, value in response.items() if value is not None}
 
 
+TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "search"),
+             "query_metrics": ("metrics", "query")}
+
+
 class Datadog:
     def list_tools(self):
-        return [ACCOUNT_TOOLS["datadog"]]
+        fields = {"query": {"type": "string", "minLength": 1, "maxLength": 500},
+                  "minutes": {"type": "integer", "minimum": 1, "maximum": 1440}}
+        return [ACCOUNT_TOOLS["datadog"], *(
+            tool(name, f"Query Datadog {group} over a recent time window (default 15 minutes).",
+                 fields, ["query"]) for name, (group, _) in TELEMETRY.items())]
 
     def call(self, name, args):
-        if name != "list_monitors" or not isinstance(args, dict) or set(args) - {"name"}:
+        if not isinstance(args, dict):
+            raise ValueError("Expected a Datadog tool argument object.")
+        if name == "list_monitors" and not set(args) - {"name"}:
+            command = ["monitors", "list", "--limit", "20"]
+            if args.get("name"):
+                command.append("--name=" + args["name"])
+        elif name in TELEMETRY and not set(args) - {"query", "minutes"}:
+            query = args.get("query")
+            minutes = args.get("minutes", 15)
+            if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
+                raise ValueError("Supply a Datadog query of at most 500 characters.")
+            if type(minutes) is not int or not 1 <= minutes <= 1440:
+                raise ValueError("Choose a window from 1 to 1440 minutes.")
+            command = [*TELEMETRY[name], "--query=" + query, f"--from={minutes}m", "--to=now"]
+            if name != "query_metrics":
+                command.append("--limit=8")
+        else:
             raise ValueError("Unknown Datadog tool or argument.")
-        command = ["monitors", "list", "--limit", "20"]
-        if args.get("name"):
-            command.append("--name=" + args["name"])
         response = subprocess.run(["pup", "--read-only", "--no-agent", "--no-envelope", "--output", "json",
                                    *command], capture_output=True, timeout=45)
         if response.returncode:
             raise ValueError("Datadog request failed. Check pup auth status and query permissions on the host.")
         if not response.stdout.strip() and name == "list_monitors" and response.stderr.strip() == b"No monitors found matching the specified criteria.":
             return result([])
-        return result(json.loads(response.stdout))
+        payload = json.loads(response.stdout)
+        if name in TELEMETRY and len(response.stdout) > 8000:
+            return result({"excerpt": json.dumps(payload, ensure_ascii=False)[:7200], "truncated": True})
+        return result(payload)
 
 
 def serve(backend, name="yorha-account"):

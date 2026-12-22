@@ -34,3 +34,16 @@ class AccountMcpTest(unittest.TestCase):
             self.assertEqual(Datadog().call("list_monitors", {})["content"][0]["text"], "[]")
             with self.assertRaises(ValueError):
                 Datadog().call("api", {})
+
+    def test_datadog_telemetry_has_bounded_windows_and_fixed_read_operations(self):
+        backend = Datadog()
+        self.assertEqual({t["name"] for t in backend.list_tools()},
+                         {"list_monitors", "search_logs", "search_spans", "query_metrics"})
+        with patch("subprocess.run", return_value=Mock(returncode=0, stdout=b"[]")) as run:
+            for name in ("search_logs", "search_spans", "query_metrics"):
+                backend.call(name, {"query": "--org=other", "minutes": 30})
+                argv = run.call_args.args[0]
+                self.assertIn("--query=--org=other", argv)
+                self.assertIn("--from=30m", argv)
+                with self.assertRaises(ValueError):
+                    backend.call(name, {"query": "*", "minutes": 1441})

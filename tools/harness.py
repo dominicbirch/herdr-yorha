@@ -81,6 +81,9 @@ def pi(model, prompt, edit, events=False, selected=None, context=DEFAULT_CONTEXT
         flags[tools_index] += "".join(",mcp__" + name + "__*" for name in extra)
         instructions = configure(Path.cwd(), Path(config), mounts, flags, extra)
         flags.extend(["--append-system-prompt", instructions + project_notes(prompt)])
+        if sys.stderr.isatty() and sys.stdout.isatty() and not events:
+            mounts.extend(["--ro-bind", Path(__file__).with_name("harness-status.mjs"), "/pi-status.mjs"])
+            flags.extend(["--extension", "/pi-status.mjs"])
         if events:
             flags.extend(["--mode", "json"])
         if prompt:
@@ -135,7 +138,11 @@ def opencode(model, prompt, events=False, selected=None, context=DEFAULT_CONTEXT
         instructions = instructions.replace("mcp__standards__", "standards_")
         instructions += "\nThe selected read-only project is in project/. Prefix all file paths with project/."
         (config / "instructions.md").write_text(instructions + project_notes(prompt))
-        (config / "opencode.json").write_text(json.dumps(opencode_config(model, servers, context, reasoning)))
+        settings = opencode_config(model, servers, context, reasoning)
+        if sys.stderr.isatty() and sys.stdout.isatty() and not events:
+            mounts.extend(["--ro-bind", Path(__file__).with_name("opencode-status.mjs"), "/opencode-status.mjs"])
+            settings["plugin"] = ["file:///opencode-status.mjs"]
+        (config / "opencode.json").write_text(json.dumps(settings))
         mounts.extend(["--ro-bind", config, "/config"])
         flags = []
         if prompt:

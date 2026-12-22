@@ -1,3 +1,5 @@
+import { image, svg } from "gpui-kit";
+import { companionArt } from "./companion-art.js";
 import { InputState } from "gpui-base";
 import { agents, appHome, closeOverlay, exec, focused, openOverlay, props, run, spaces, theme } from "herdr";
 import { localHarnesses } from "./harnesses.js";
@@ -193,7 +195,9 @@ export class Launcher {
           .hover(s => s.bg(t.selected))
           .on_click(() => this.start(choice, pr))
           .child(mono(choiceKey(choice, i).toUpperCase(), t.dim, 12))
-          .child(choice.tool ? mono("◆", t.accent) : agentIcon(choice.argv[0]))
+          .child(choice.tool?.[0] === "companion"
+            ? (companionArt.tint ? svg(companionArt.icon).text_color(t.accent) : image(companionArt.icon)).size(18).flex_none()
+            : choice.tool ? mono("◆", t.accent) : agentIcon(choice.argv[0]))
           .child(text(choice.label, 14).font_medium())
           .child(fill())
           .child(text(choice.detail, 12, t.muted).truncate())
