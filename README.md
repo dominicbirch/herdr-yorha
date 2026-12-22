@@ -66,6 +66,12 @@ Double-click a tab, rename a terminal or use **Agents → Rename**. A terminal n
 
 For a running local session, YoRHa also updates the saved [Codex thread](https://developers.openai.com/codex/app-server/) or [Claude Code session](https://code.claude.com/docs/en/agent-sdk/typescript#renamesession). The terminal itself can keep showing an older title until resumed. Opening a tab, moving it or clearing a label does not rewrite history. Remote names stay in Herdr. If Herdr reports that it cannot verify the session, use `/rename` in that terminal.
 
+### Pair and Pair chat
+
+**Pair** opens Codex and Claude Code side by side, or in two tabs when the window is narrow. They are separate sessions and cannot see each other.
+
+**Pair chat** puts you, one Codex and one Claude Code in a shared conversation for the current folder, using [herdr-chat](https://github.com/weicheng-hsu/herdr-chat) at medium effort. Install the separate `herdr` terminal app and `herdr-chat` first, both in `~/.local/bin`, and run `herdr-chat doctor` from an empty `herdr` tab. The button opens a nested `herdr` session named after the folder. Clicking it again while the chat is running reopens the same conversation. Let it finish starting before clicking again. Type `/exit` in the chat to end it. Closing the tab without `/exit` leaves both agents running. A plain message goes to both agents and uses both accounts. Use `/ask codex` or `/ask claude` to address one. The nested agents do not appear on the Agents board.
+
 ## On call
 
 The work profile has an **On call…** menu for both providers.

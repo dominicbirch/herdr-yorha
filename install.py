@@ -21,6 +21,7 @@ CLONES = {
 }
 DUEL_COMMANDS = {"yorha." + action for action in (
     "work", "reviews", "review", "watch", "evidence", "statuses", "oncall", "incident", "telemetry")}
+EXECUTABLES = {Path("yorha-tools/yorha.py"), Path("yorha-tools/pair_chat.py")}
 
 
 def stage_image(stage, stem, extension, data):
@@ -132,7 +133,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
         shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
     tools = stage / "yorha-tools"
     tools.mkdir()
-    for name in ("yorha.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
+    for name in ("yorha.py", "pair_chat.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",
                  "bridge.mjs", "harness-status.mjs", "opencode-status.mjs", "start.html", "knowledge.py", "host_mcp.py", "account_mcp.py", "standards_mcp.py", "remote.py", "names.py", "rename.mjs", "oncall.py"):
         shutil.copyfile(ROOT / "tools" / name, tools / name)
     (tools / "yorha-local").mkdir()
@@ -218,7 +219,7 @@ def install(home, stage, check):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".yorha-", delete=False) as tmp:
             tmp.write((stage / path).read_bytes())
-            if path == Path("yorha-tools/yorha.py"):
+            if path in EXECUTABLES:
                 os.fchmod(tmp.fileno(), 0o700)
         os.replace(tmp.name, dest)
 

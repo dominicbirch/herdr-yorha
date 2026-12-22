@@ -83,6 +83,7 @@ function launch(action, width, cx) {
     codex: ["Codex", ["codex"]],
     claude: ["Claude", ["claude"]],
     pair: ["Codex", ["codex"]],
+    pairChat: ["Pair chat", [appHome() + "/yorha-tools/pair_chat.py"]],
     review: ["Review", ["codex", "--sandbox", "read-only"]],
     plan: ["Plan", ["claude", "--permission-mode", "plan"]],
     resumeCodex: ["Codex", ["codex", "resume"]],
@@ -170,6 +171,7 @@ function nav(view) {
       ["codex", "Codex"],
       ["claude", "Claude"],
       ["pair", "Pair"],
+      ["pairChat", "Pair chat"],
     ]) {
       strip.child(
         button("start-" + id, label, (_, cx) => launch(id, view.width, cx)).tooltip(
