@@ -92,14 +92,67 @@ class CodexApp:
             raise ValueError("Choose a limit between 1 and 20.")
         if self.thread is None:
             self.connect()
-        upstream = "linear.list_issues" if self.app == "linear" else "slack.slack_search_channels"
+        if self.app == "linear":
+            return self.linear_issues(args.get("query"), limit)
+        return self.call_app("slack.slack_search_channels", {**args, "limit": limit})
+
+    def call_app(self, upstream, args):
         response = self.request("mcpServer/tool/call", {"server": "codex_apps", "threadId": self.thread,
-                                "tool": upstream, "arguments": {**args, "limit": limit}})
+                                "tool": upstream, "arguments": args})
         return {key: value for key, value in response.items() if value is not None}
+
+    def linear_issues(self, query, limit):
+        if query:
+            upstream, args = "linear.SearchEntities", {"queries": [query], "entityType": "Issue"}
+        else:
+            upstream, args = "linear.ListIssues", {"view": {"type": "All"}, "orderBy": "updatedAt", "limit": limit}
+        for account in self.account_choices(upstream):
+            response = self.call_app(upstream, {**args, **account})
+            if not needs_reconnection(response):
+                return first_results(response, limit)
+        raise ValueError("Reconnect Linear in ChatGPT, then try again.")
+
+    def account_choices(self, upstream):
+        servers = self.request("mcpServerStatus/list", {"limit": 100, "detail": "full"})["data"]
+        tools = next((server["tools"] for server in servers if server["name"] == "codex_apps"), {})
+        if upstream not in tools:
+            raise ValueError("Linear isn't available in Codex, or its tools were renamed.")
+        choice = tools[upstream]["inputSchema"]["properties"].get("link_id")
+        if choice is None:
+            return [{}]
+        # Codex lists the accounts only as JSON inside this description.
+        accounts = choice["description"]
+        listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
+        return [{"link_id": account["link_id"]} for account in listed]
 
 
 TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "search"),
              "query_metrics": ("metrics", "query")}
+
+
+def needs_reconnection(response):
+    apps = response.get("_meta", {}).get("_codex_apps", {})
+    return bool(apps.get("connector_auth_failure", {}).get("is_auth_failure"))
+
+
+def first_results(response, limit):
+    content = [{**part, "text": shortened(part["text"], limit)} if part.get("type") == "text" else part
+               for part in response.get("content", [])]
+    structured = response.get("structuredContent")
+    return {**response, "content": content, **({"structuredContent": cut(structured, limit)} if structured else {})}
+
+
+def shortened(text, limit):
+    try:
+        return json.dumps(cut(json.loads(text), limit), ensure_ascii=False)
+    except ValueError:
+        return text
+
+
+def cut(found, limit):
+    if isinstance(found, dict) and isinstance(found.get("results"), list):
+        return {**found, "results": found["results"][:limit]}
+    return found
 
 
 class Datadog:
