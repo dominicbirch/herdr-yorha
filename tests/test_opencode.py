@@ -27,7 +27,8 @@ class OpenCodeTest(unittest.TestCase):
 
     def use_nier_voice(self):
         self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=str(self.folder), ENGINEERING_OUTPUT_THEME="",
-                                    ENGINEERING_OUTPUT_ART="", ENGINEERING_OUTPUT_INTENSITY=""))
+                                    ENGINEERING_OUTPUT_ART="", ENGINEERING_OUTPUT_INTENSITY="",
+                                    ENGINEERING_OUTPUT_PROFANITY=""))
         config = self.folder / "engineering-plugins/config.toml"
         config.parent.mkdir()
         config.write_text('[communication]\ntheme="nier-automata"\nprivate="omit this"')
@@ -77,6 +78,11 @@ class OpenCodeTest(unittest.TestCase):
         with patch.dict(os.environ, ENGINEERING_OUTPUT_ART="off"):
             self.assertNotIn("▰", knowledge.local_voice())
             self.assertIn("Pod 042", knowledge.local_voice())
+
+    def test_an_unsupported_override_leaves_the_saved_preference_in_place(self):
+        self.use_nier_voice()
+        with patch.dict(os.environ, ENGINEERING_OUTPUT_THEME="nire-automata", ENGINEERING_OUTPUT_ART="loud"):
+            self.assertEqual(knowledge.communication_preferences(), {"theme": "nier-automata"})
 
     def test_python_310_without_tomllib_still_starts_and_accepts_env(self):
         self.use_nier_voice()

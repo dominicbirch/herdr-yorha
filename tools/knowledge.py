@@ -9,6 +9,18 @@ STANDARDS = "coding-standards"
 RULE_FILES = ["STANDARDS.md", "skills/coding-standards/SKILL.md",
               "scripts/comment_lines.py", "scripts/legacy_comment_rules.py"]
 
+COMMUNICATION_VALUES = {
+    "theme": ("japanese-mmo", "berliner", "bavarian", "robotics", "nier-automata", "plain"),
+    "art": ("unicode", "ascii", "off"),
+    "intensity": ("subtle", "lively", "maximal"),
+    "profanity": ("off", "mild"),
+}
+
+
+def communication_override(key):
+    value = os.getenv("ENGINEERING_OUTPUT_" + key.upper())
+    return value if value in COMMUNICATION_VALUES[key] else None
+
 
 def communication_preferences():
     path = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "engineering-plugins/config.toml"
@@ -19,8 +31,7 @@ def communication_preferences():
         saved = {}
     if not isinstance(saved, dict):
         saved = {}
-    chosen = {key: os.getenv("ENGINEERING_OUTPUT_" + key.upper()) or saved.get(key)
-              for key in ("theme", "art", "intensity", "profanity")}
+    chosen = {key: communication_override(key) or saved.get(key) for key in COMMUNICATION_VALUES}
     return {key: value for key, value in chosen.items() if isinstance(value, str)}
 
 
