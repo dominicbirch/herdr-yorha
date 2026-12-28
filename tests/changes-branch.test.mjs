@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { addStats, committedChanges, fileDiffArguments, findBranchBase, firstFileDiff, sameComparison } from "../mods/yorha-changes/branch.js";
-import { meldArguments } from "../mods/yorha-changes/meld.js";
+import { meldCommand } from "../mods/yorha-changes/meld.js";
 
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"];
 
@@ -144,7 +144,7 @@ test("a comparison is reused only while its branch and both commits stay the sam
   assert.equal(sameComparison(null, base), false);
 });
 
-function openMeld(t, folder, base, script, otherPrograms = {}) {
+function openMeld(t, folder, base, script, otherPrograms = {}, seconds = undefined) {
   const bin = mkdtempSync(join(tmpdir(), "yorha-meld-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
   for (const [name, body] of Object.entries({ meld: script, ...otherPrograms })) {
@@ -154,7 +154,7 @@ function openMeld(t, folder, base, script, otherPrograms = {}) {
   const temporary = join(bin, "tmp");
   mkdirSync(temporary);
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: temporary };
-  const { status, stderr } = spawnSync("sh", meldArguments(folder, base), { cwd: folder, encoding: "utf8", env });
+  const { status, stderr } = spawnSync(...meldCommand(folder, base, seconds), { cwd: folder, encoding: "utf8", env });
   return { status, stderr, seen: existsSync(env.SEEN) ? readFileSync(env.SEEN, "utf8") : "", left: readdirSync(temporary) };
 }
 
@@ -208,14 +208,37 @@ test("nothing is left behind when Meld cannot be started", async t => {
   assert.deepEqual(left, []);
 });
 
+test("a comparison that takes too long to prepare is reported and leaves no copies", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ ".gitattributes": "*.txt filter=slow\n", "new.txt": "a\n" });
+  run("config", "filter.slow.smudge", "sleep 30; cat");
+  const { status, stderr, left } = openMeld(t, folder, await findBranchBase(git), "exit 0", {}, 1);
+  assert.notEqual(status, 0);
+  assert.match(stderr, /took too long/);
+  assert.deepEqual(left, []);
+});
+
+test("Meld does not open copies that could not be made read-only", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "new.txt": "a\n" });
+  const { status, seen, left } = openMeld(t, folder, await findBranchBase(git), 'echo opened >"$SEEN"', { chmod: "exit 1" });
+  assert.notEqual(status, 0);
+  assert.equal(seen, "");
+  assert.deepEqual(left, []);
+});
+
 test("submodules are marked among many changed files", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
-  commit(Object.fromEntries(Array.from({ length: 250 }, (_, number) => [`file ${number}.txt`, "a\n"])));
+  const deep = Array(6).fill("x".repeat(200)).join("/");
+  mkdirSync(join(folder, deep), { recursive: true });
+  commit(Object.fromEntries(Array.from({ length: 250 }, (_, number) => [`${deep}/${number}.txt`, "a\n"])));
   const revision = run("rev-parse", "HEAD");
   run("update-index", "--add", "--cacheinfo", `160000,${revision},zz`);
   run("commit", "-qm", "Add submodule");
-  const { status, seen } = openMeld(t, folder, await findBranchBase(git), 'ls "$2" | wc -l >"$SEEN"; cat "$2/zz" >>"$SEEN"');
+  const { status, seen } = openMeld(t, folder, await findBranchBase(git), 'find "$2" -type f | wc -l >"$SEEN"; cat "$2/zz" >>"$SEEN"');
   assert.equal(status, 0);
   assert.equal(seen.trim(), `251\nSubproject commit ${revision}`);
 });

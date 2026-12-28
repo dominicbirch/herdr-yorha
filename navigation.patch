@@ -509,7 +509,7 @@
  import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
  import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
 +import { addStats, committedChanges, fileDiffArguments, findBranchBase, firstFileDiff, sameComparison } from "./branch.js";
-+import { meldArguments } from "./meld.js";
++import { EXEC_TIMEOUT_MS, meldCommand } from "./meld.js";
 
  // The panels share data in one VM, but their host tasks belong to separate copies.
 @@ -89,7 +91,10 @@
@@ -623,7 +623,7 @@
 +    this.note = null;
 +    cx.spawn(async (cx) => {
 +      try {
-+        const result = await exec("sh", meldArguments(root, base), { cwd: root, timeout: 120000 });
++        const result = await exec(...meldCommand(root, base), { cwd: root, timeout: EXEC_TIMEOUT_MS });
 +        if (result.code !== 0) throw new Error(result.stderr.trim() || `it stopped with code ${result.code}`);
 +      } catch (e) { if (this.current(context)) this.note = `Could not open Meld: ${e}`; }
 +      cx.notify();

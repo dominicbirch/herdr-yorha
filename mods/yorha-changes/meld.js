@@ -4,6 +4,7 @@ const OPEN_MELD = `command -v meld >/dev/null || { echo "Meld is not installed" 
 work=$(mktemp -d) || exit
 log="$work.log"
 trap 'rm -rf "$work" "$log"' EXIT
+trap 'echo "Preparing the comparison took too long" >&2; exit 1' TERM
 base=$1 head=$2
 copy_changed_files() {
   GIT_INDEX_FILE="$work/index" git read-tree "$2" &&
@@ -13,24 +14,18 @@ copy_changed_files() {
 }
 # Git leaves an empty folder where a submodule was. Raw entries are ":<old mode> <new mode> <old commit> <new commit> <status>", then the path.
 mark_submodules() {
-  git diff --raw -z --no-abbrev --no-renames --ignore-submodules=none "$base" "$head" >"$work/entries" &&
-  xargs -0 -n 200 sh -c '
-    work=$1
-    shift
-    mark() { rmdir "$1" && echo "Subproject commit $2" >"$1"; }
-    while [ $# -ge 2 ]; do
-      entry=\${1#:} path=$2
-      shift 2
-      old_mode=\${entry%% *} entry=\${entry#* }
-      new_mode=\${entry%% *} entry=\${entry#* }
-      old_commit=\${entry%% *} entry=\${entry#* }
-      if [ "$old_mode" = 160000 ]; then mark "$work/base/$path" "$old_commit" || exit; fi
-      if [ "$new_mode" = 160000 ]; then mark "$work/branch/$path" "\${entry%% *}" || exit; fi
-    done' mark-submodules "$work" <"$work/entries"
+  local entry path old_mode new_mode old_commit new_commit
+  git diff --raw -z --no-abbrev --no-renames --ignore-submodules=none "$base" "$head" >"$work/entries" || return
+  while IFS= read -r -d '' entry && IFS= read -r -d '' path; do
+    read -r old_mode new_mode old_commit new_commit _ <<<"\${entry#:}"
+    if [ "$old_mode" = 160000 ]; then mark_submodule "$work/base/$path" "$old_commit" || return; fi
+    if [ "$new_mode" = 160000 ]; then mark_submodule "$work/branch/$path" "$new_commit" || return; fi
+  done <"$work/entries"
 }
+mark_submodule() { rmdir "$1" && echo "Subproject commit $2" >"$1"; }
 if [ $# = 2 ]; then
   copy_changed_files base "$base" a && copy_changed_files branch "$head" d && mark_submodules || exit 1
-  find "$work/base" "$work/branch" -type f -exec chmod a-w {} +
+  find "$work/base" "$work/branch" -type f -exec chmod a-w {} + || exit 1
   set -- "$work/base" "$work/branch"
 fi
 setsid sh -c 'work=$1; shift; meld "$@"; code=$?; rm -rf "$work"; exit $code' open-meld "$work" "$@" </dev/null >"$log" 2>&1 &
@@ -44,7 +39,11 @@ code=$?
 cat "$log" >&2
 exit $code`;
 
+// exec's own timeout would kill the script before it could remove its copies, so this one must end first.
+export const EXEC_TIMEOUT_MS = 120000;
+const PREPARATION_SECONDS = 100;
+
 // Meld's folder view includes untracked files, which suits uncommitted changes.
-export function meldArguments(root, base) {
-  return ["-c", OPEN_MELD, "open-in-meld", ...(base ? [base.commit, base.head] : [root])];
+export function meldCommand(root, base, seconds = PREPARATION_SECONDS) {
+  return ["timeout", [`${seconds}`, "bash", "-c", OPEN_MELD, "open-in-meld", ...(base ? [base.commit, base.head] : [root])]];
 }
