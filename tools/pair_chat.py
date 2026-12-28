@@ -16,13 +16,14 @@ HERDR = str(Path.home() / ".local/bin/herdr")
 CHAT = str(Path.home() / ".local/bin/herdr-chat")
 SERVER_START_SECONDS = 10
 LAYOUT_WAIT_SECONDS = 30
+CHAT_LABEL = "Pair chat"
 MEMBER_COUNT = 2
 MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
 LAYOUT_ATTEMPTS = 5
 STATUS_URGENCY = ("blocked", "working", "done", "idle")
 # Herdr exits with 1 for these too, so only its message separates them from failures.
-EXPECTED_ENDINGS = ("terminal attach taken over", "server is shutting down", "terminal attach ended", " exited")
+EXPECTED_ENDING = re.compile(r"terminal attach (taken over|ended)|server is shutting down|terminal \S+ exited")
 REPORTED_APPS = {"claude": "claude-code"}
 
 
@@ -63,11 +64,17 @@ class Session:
     def agents(self):
         return self.call("agent", "list")["agents"]
 
-    def terminals(self, chat):
-        """The chat's terminal, then its members'. herdr-chat splits the members off the first pane."""
-        panes = self.call("pane", "list", "--workspace", chat["workspace_id"])["panes"]
-        group = sorted((pane for pane in panes if pane["tab_id"] == chat["tab_id"]), key=pane_number)
-        return [pane["terminal_id"] for pane in group[:1 + MEMBER_COUNT]]
+    def panes(self):
+        return self.call("pane", "list")["panes"]
+
+    def find_chat(self, agents):
+        agent_tabs = {agent["tab_id"] for agent in agents}
+        return next((pane for pane in self.panes() if pane.get("label") == CHAT_LABEL and pane["tab_id"] in agent_tabs), None)
+
+    def members(self, chat):
+        """The members' terminals. herdr-chat opens them in the chat's tab before anyone can add a pane there."""
+        others = [pane for pane in self.panes() if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"]]
+        return [pane["terminal_id"] for pane in sorted(others, key=pane_number)[:MEMBER_COUNT]]
 
     def is_running(self):
         try:
@@ -86,10 +93,11 @@ class Session:
             time.sleep(0.2)
 
     def open_chat(self):
-        workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", "Pair chat", "--focus")
-        self.call("pane", "run", workspace["root_pane"]["pane_id"],
+        workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", CHAT_LABEL, "--focus")
+        chat = self.call("pane", "rename", workspace["root_pane"]["pane_id"], CHAT_LABEL)["pane"]
+        self.call("pane", "run", chat["pane_id"],
                   f"{CHAT} --effort medium && {HERDR} session stop {self.name}")
-        return workspace["root_pane"]
+        return chat
 
     def attach(self, terminal, status):
         stopped, failures = threading.Event(), []
@@ -112,7 +120,7 @@ class Session:
             reporter.join()
         if failures:
             raise failures[0]
-        if viewer.returncode and not any(ending in message for ending in EXPECTED_ENDINGS):
+        if viewer.returncode and not EXPECTED_ENDING.search(message):
             raise RuntimeError(message.strip() or f"Herdr stopped with code {viewer.returncode}")
 
     def report_status(self, status, stopped):
@@ -238,26 +246,23 @@ def open_group():
         session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
         session.start()
     agents = session.agents()
-    # Pane numbers only grow, so agents started by hand in this session come after the chat's own.
-    chat = min(agents, key=pane_number) if agents else session.open_chat()
-    coordinator = session.terminals(chat)[0]
-    if coordinator in {agent["terminal_id"] for agent in agents}:
+    chat = session.find_chat(agents) if agents else session.open_chat()
+    if not chat:
         raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
-    session.attach(coordinator, show_members_when_ready(session, chat, reopened=bool(agents)))
+    members = session.members(chat) if agents else []
+    if members:
+        show_members(members)  # Before taking over the chat, so a failure leaves the previous view working.
+    session.attach(chat["terminal_id"], report_group(session, chat, members))
     session.stop_if_finished()
 
 
-def show_members_when_ready(session, chat, reopened):
-    shown = False
-
+def report_group(session, chat, members):
     def status(agents):
-        nonlocal shown
-        if not shown:
-            members = session.terminals(chat)[1:]
-            if len(members) == MEMBER_COUNT or reopened:
-                show_members(members)
-                shown = True
-        return group_status([agent for agent in agents if agent["tab_id"] == chat["tab_id"]])
+        nonlocal members
+        if not members and len(started := session.members(chat)) == MEMBER_COUNT:
+            show_members(started)
+            members = started
+        return group_status([agent for agent in agents if agent["terminal_id"] in members])
     return status
 
 
