@@ -33,7 +33,7 @@ find "$work/base" "$work/branch" -type f -exec chmod a-w {} +`;
 const OPEN_MELD = `command -v meld >/dev/null || { echo "Meld is not installed" >&2; exit 127; }
 prepare=$1 seconds=$2
 shift 2
-work=$(mktemp -d) || exit
+work=$(mktemp -d) && work=$(realpath "$work") || exit
 trap 'rm -rf "$work"' EXIT
 log=$(mktemp) || exit
 trap 'rm -rf "$work" "$log"' EXIT
@@ -59,7 +59,7 @@ exit $code`;
 export const EXEC_TIMEOUT_MS = 120000;
 const PREPARATION_SECONDS = 100;
 
-// Meld's folder view includes untracked files, which suits uncommitted changes.
+// Without a base, Meld opens the checkout and compares it with its last commit.
 export function meldCommand(root, base, seconds = PREPARATION_SECONDS) {
   return ["bash", ["-c", OPEN_MELD, "open-in-meld", PREPARE_COPIES, `${seconds}`, ...(base ? [base.commit, base.head] : [root])]];
 }

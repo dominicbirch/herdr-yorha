@@ -177,6 +177,15 @@ test("Meld opens a partial clone whose files have not been fetched", async t => 
   assert.equal(openMeld(t, clone, base, 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\ntwo\n");
 });
 
+test("Meld gets the changed files when the temporary folder is a relative path", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "kept.txt": "two\n" });
+  const base = await findBranchBase(git);
+  mkdirSync(join(folder, "temp"));
+  assert.equal(openMeld(t, folder, base, 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"', {}, undefined, "./temp").seen, "one\ntwo\n");
+});
+
 test("a file named after a commit does not break the comparison", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
@@ -217,7 +226,7 @@ test("a comparison is reused only while its branch and both commits stay the sam
   assert.equal(sameComparison(null, base), false);
 });
 
-function openMeld(t, folder, base, script, otherPrograms = {}, seconds = undefined) {
+function openMeld(t, folder, base, script, otherPrograms = {}, seconds = undefined, temporaryFolder = undefined) {
   const bin = mkdtempSync(join(tmpdir(), "yorha-meld-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
   for (const [name, body] of Object.entries({ meld: script, ...otherPrograms })) {
@@ -226,7 +235,7 @@ function openMeld(t, folder, base, script, otherPrograms = {}, seconds = undefin
   }
   const temporary = join(bin, "tmp");
   mkdirSync(temporary);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: temporary };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: temporaryFolder ?? temporary };
   const { status, stderr } = spawnSync(...meldCommand(folder, base, seconds), { cwd: folder, encoding: "utf8", env });
   return { status, stderr, seen: existsSync(env.SEEN) ? readFileSync(env.SEEN, "utf8") : "", left: readdirSync(temporary) };
 }
