@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
@@ -23,6 +24,62 @@ class OpenCodeTest(unittest.TestCase):
         self.enterContext(patch.object(Path, "home", return_value=self.folder))
         self.enterContext(patch.object(harness, "memory", return_value=[(1, "synthetic note")]))
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
+
+    def use_nier_voice(self):
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=str(self.folder), ENGINEERING_OUTPUT_THEME="",
+                                    ENGINEERING_OUTPUT_ART="", ENGINEERING_OUTPUT_INTENSITY=""))
+        config = self.folder / "engineering-plugins/config.toml"
+        config.parent.mkdir()
+        config.write_text('[communication]\ntheme="nier-automata"\nprivate="omit this"')
+        return config
+
+    def test_ac1_chat_and_ask_use_the_personal_theme_without_leaking_settings(self):
+        self.use_nier_voice()
+        with (patch.object(yorha, "memory", return_value=[]), patch.object(yorha, "complete", return_value="ok") as send,
+              contextlib.redirect_stdout(io.StringIO())):
+            yorha.answer("qwen", "hello", [])
+        system, user = send.call_args.args[1]
+        self.assertIn("Pod 042", system["content"])
+        self.assertNotIn("omit this", system["content"])
+        self.assertEqual(user, {"role": "user", "content": "hello"})
+
+    def test_ac2_pi_and_opencode_share_reactions_without_new_mounts(self):
+        config = self.use_nier_voice()
+        for number, project in enumerate(("/workspace", "/workspace/project")):
+            mounts = []
+            session = self.folder / f"session-{number}"
+            session.mkdir()
+            instructions, _, _ = knowledge.resources(self.project, session, mounts, project)
+            self.assertIn("2B", instructions)
+            self.assertIn("Emil", instructions)
+            self.assertNotIn("omit this", instructions)
+            self.assertNotIn(str(config.parent), str(mounts))
+
+    def test_ac3_local_voice_respects_plain_ascii_and_art_off(self):
+        self.use_nier_voice()
+        with patch.dict(os.environ, ENGINEERING_OUTPUT_THEME="plain"):
+            self.assertEqual(knowledge.local_voice(), "")
+        with patch.dict(os.environ, ENGINEERING_OUTPUT_ART="ascii"):
+            self.assertTrue(knowledge.local_voice().isascii())
+        with patch.dict(os.environ, ENGINEERING_OUTPUT_ART="off"):
+            self.assertNotIn("▰", knowledge.local_voice())
+            self.assertIn("Pod 042", knowledge.local_voice())
+
+    def test_python_310_without_tomllib_still_starts_and_accepts_env(self):
+        self.use_nier_voice()
+        with patch.dict(sys.modules, {"tomllib": None}):
+            voice = runpy.run_path(knowledge.__file__)["local_voice"]
+            self.assertEqual(voice(), "")
+            with patch.dict(os.environ, ENGINEERING_OUTPUT_THEME="nier-automata"):
+                self.assertIn("2B", voice())
+
+    def test_unspecified_or_malformed_themes_leave_local_prompts_alone(self):
+        config = self.use_nier_voice()
+        for value in ('theme =', 'communication = false', '[communication]\ntheme = "unknown"'):
+            config.write_text(value)
+            self.assertEqual(knowledge.local_voice(), "")
+        config.unlink()
+        self.assertEqual(knowledge.local_voice(), "")
 
     def test_missing_binary_fails_before_inference(self):
         with patch.object(harness, "OPENCODE", self.folder / "missing"), patch.object(harness, "language_model") as start:
