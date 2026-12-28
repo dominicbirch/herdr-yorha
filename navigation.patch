@@ -53,7 +53,7 @@
 +}
 --- a/yorha-side/spaces.js
 +++ b/yorha-side/spaces.js
-@@ -4,7 +4,15 @@
+@@ -4,7 +4,20 @@
  // switch, right-click for its menu, drag to reorder.
 
 -import { div, svg } from "gpui-kit";
@@ -61,9 +61,14 @@
 +import { companionArt } from "./companion-art.js";
 +import { companionTabIds, tabLeads } from "./companion-tabs.js";
 +import { SpaceDrop } from "./drop.js";
++import { appIcon, childStatus, mark, treeLines } from "./agents.js";
++import { terminalTree } from "./hierarchy.js";
  import { v_flex, h_flex } from "gpui-base";
 -import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
-+import { spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
++import { agents, spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
++
++// Starts under the middle of the parent's icon.
++const connector = (t, lines) => h_flex().self_stretch().flex_none().ml(6).children(treeLines(t, lines));
 +
 +function openNewSpace(machine) {
 +  if (machine) run("space.new", { machine });
@@ -71,25 +76,28 @@
 +}
 
  // Where a space is now: its first terminal's live folder, else where it was made.
-@@ -119,4 +126,5 @@
+@@ -119,4 +132,5 @@
      this.shown = new Set(spaces().map((s) => s.id));
      this.born = {};
 +    this.drop = new SpaceDrop(cx);
      this.pressed = null;
      this.over = null;
-@@ -351,5 +359,5 @@
+@@ -351,5 +365,5 @@
 
    menu(w) {
 -    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
 +    openOverlay({ mod: "yorha-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
    }
 
-@@ -412,7 +420,25 @@
+@@ -412,7 +426,30 @@
      const rows = this.ordered(sp, ms);
      const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
 +    const visiblePanes = collapsed ? [] : panes();
-+    const leads = tabLeads(visiblePanes);
-+    const companions = collapsed ? new Set() : companionTabIds(terminals(), visiblePanes);
++    const allTerminals = collapsed ? [] : terminals();
++    const tree = terminalTree(visiblePanes, allTerminals);
++    const leads = tabLeads(tree.leadPanes);
++    const agentAt = new Map(collapsed ? [] : agents().map(agent => [agent.address, agent]));
++    const companions = companionTabIds(allTerminals, visiblePanes);
      const draw = r => {
        const fill = markFill(t, colors[r.w.id]);
 -      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
@@ -97,7 +105,8 @@
 +      const row = this.row(r, t, fill, fromIndex, sp);
 +      const tabs = r.w.tabs.filter(tab => !tab.settled);
 +      if (!tabs.length) return row;
-+      return v_flex().flex_none().child(row).children(tabs.map(tab => {
++      return v_flex().flex_none().child(row).children(tree.rowsFor(tabs).map(({ lines, tab, child, pane: childPane }) => {
++        if (child) return this.childRow(t, child, childPane, agentAt.get(child.address), lines);
 +        const pane = leads.get(tab.id);
 +        const program = pane?.program;
 +        const companion = companions.has(tab.id);
@@ -106,12 +115,13 @@
 +        return h_flex().id(`space-tab-${tab.id}`).h(26).pl(28).pr(8).gap(6).rounded(5).items_center()
 +          .when(r.w.active && tab.active, el => el.bg(t.selected)).hover(el => el.bg(t.hover)).cursor_pointer()
 +          .accessibility_label(`Open ${label} in ${r.w.name}`).on_click(() => run("tab.select", { id: tab.id }))
++          .when(lines.length > 0, el => el.child(connector(t, lines)))
 +          .child((companion ? companionArt.tint : !program?.icon || program.tint) ? svg(icon).size(14).flex_none().text_color(t.muted) : image(icon).size(14).flex_none())
 +          .child(div().min_w(0).truncate().text_size(12).text_color(t.foreground).child(label));
 +      }));
      };
      // Where the active space's row lands among the children this returns: the list scrolls by its direct
-@@ -467,10 +493,10 @@
+@@ -467,10 +504,10 @@
                .child(repair?.busy ? "Connecting…" : "Connect"))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
 -            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
@@ -124,13 +134,29 @@
 +        .on_click(() => openNewSpace(m))
          .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
            .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-@@ -569,4 +595,5 @@
+@@ -569,4 +606,5 @@
        })
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))
        .child(
          h_flex()
-@@ -596,4 +623,5 @@
+@@ -582,4 +620,15 @@
+   }
+
++  childRow(t, child, pane, agent, lines) {
++    const label = pane?.name || child.name || child.template || child.program?.name || child.address;
++    return h_flex().id(`space-child-${child.address}`).h(26).pl(28).pr(8).gap(6).rounded(5).items_center()
++      .hover(el => el.bg(t.hover)).cursor_pointer().accessibility_label(`Open ${label}`)
++      .on_click(() => run(pane ? "pane.focus" : "terminal.peek", { terminal: child.address }))
++      .child(connector(t, lines))
++      .child(appIcon(child.program, 14, t) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.muted))
++      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(label))
++      .child(mark(t, agent?.status ?? childStatus(child), true));
++  }
++
+   compact({ w }, t, fill) {
+     const emoji = EMOJI.exec(w.name)?.[0];
+@@ -596,4 +645,5 @@
        .on_click(() => run("space.select", { id: w.id }))
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))
@@ -503,6 +529,47 @@
 +    const detail = !custom && /^\d+$/.test(label) ? null : label;
      const key = JSON.stringify([a.space_name, detail]);
      seen.set(key, (seen.get(key) ?? 0) + 1);
+@@ -51,5 +52,5 @@
+ }
+
+-function appIcon(program, size, t) {
++export function appIcon(program, size, t) {
+   if (!program?.icon) return null;
+   return program.tint
+@@ -58,5 +59,5 @@
+ }
+
+-function mark(t, status, compact = false) {
++export function mark(t, status, compact = false) {
+   if (status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
+     .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
+@@ -68,4 +69,10 @@
+ }
+
++export const treeLines = (t, lines) => lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
++  .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
++  .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6)));
++
++export const childStatus = k => k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status;
++
+ // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
+ // each time: several copies of this mod share the store, and none may write over another's click.
+@@ -238,7 +245,5 @@
+       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+-      .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+-        .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
+-        .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
++      .children(treeLines(t, lines))
+       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
+       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
+@@ -269,5 +274,5 @@
+       return members.flatMap((k, i) => {
+         const last = i === members.length - 1;
+-        const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status);
++        const status = listed.get(k.address) ?? childStatus(k);
+         return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
+       });
 --- a/yorha-changes/main.js
 +++ b/yorha-changes/main.js
 @@ -2,4 +2,6 @@

@@ -190,6 +190,7 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Lineage:**
 
+- 28 Dec 2026 — Showed child agents under the terminal that started them and opened Pair chat as desktop panes.
 - 28 Dec 2026 — Added branch comparison and Meld to the Changes panel, which is now one of eight checked mods.
 - 22 Dec 2026 — Added the optional Pair chat button and its prerequisites.
 - 20 Dec 2026 — Added Qwen thinking budgets, text requests without project notes and optional verified 2B registration for work profiles.

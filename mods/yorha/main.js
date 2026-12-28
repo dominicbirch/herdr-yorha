@@ -15,6 +15,7 @@ import {
   settings,
   shared,
   spaces,
+  terminals,
   theme,
   window,
 } from "herdr";
@@ -377,7 +378,7 @@ export default class YoRHa extends View {
   }
 
   syncNames() {
-    const current = nameSnapshot(spaces(), panes(), agents());
+    const current = nameSnapshot(spaces(), panes(), agents(), terminals());
     const changes = nameChanges(this.names, current);
     this.names = current;
     for (const change of changes) {

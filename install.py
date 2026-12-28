@@ -125,12 +125,12 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     board = mods / "yorha"
     board.mkdir()
     for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js", "oncall.js",
-                 "ui.js", "link.js", "mark.svg", "companion.svg", "source.py", "mod.json", "harnesses.js", "names.js", "status.js"):
+                 "ui.js", "link.js", "mark.svg", "companion.svg", "source.py", "mod.json", "harnesses.js", "names.js", "families.js", "status.js"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
     for mod in ("yorha-side", "yorha-pane", "yorha-tabs"):
         shutil.copyfile(board / "names.js", mods / mod / "names.js")
-    for name in ("drop.js", "companion-tabs.js"):
+    for name in ("drop.js", "companion-tabs.js", "hierarchy.js"):
         shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
     for module in ("branch.js", "meld.js"):
         shutil.copyfile(ROOT / "mods/yorha-changes" / module, mods / "yorha-changes" / module)
@@ -156,6 +156,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     settings = json.loads(existing.read_text()) if existing.exists() else {}
     programs = settings.setdefault("programs", {})
     for key, label, icon in (("2b", "2B", "mods/yorha/companion.svg"),
+                             ("pair-chat", "Pair chat", "icons/agent.svg"),
                              ("qwen", "Qwen", "icons/agent.svg"), ("kimi", "Kimi", "icons/agent.svg")):
         programs.setdefault(key, {"name": label, "icon": icon, "tint": True})
     if companion_icon:
