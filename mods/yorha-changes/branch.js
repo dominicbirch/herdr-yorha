@@ -61,5 +61,10 @@ export function firstFileDiff(diff) {
   const lines = diff.replace(/\n$/, "").split("\n");
   if (!lines[0].startsWith("diff --git ")) return lines;
   const next = lines.findIndex(line => line.startsWith("diff --git ") && line !== lines[0]);
-  return next < 0 ? lines : lines.slice(0, next);
+  const file = next < 0 ? lines : lines.slice(0, next);
+  // A file that changed type has a second patch, whose header would read as changed lines.
+  const second = file.indexOf(file[0], 1);
+  if (second < 0) return file;
+  const hunk = file.findIndex((line, index) => index > second && line.startsWith("@@"));
+  return [...file.slice(0, second), ...(hunk < 0 ? [] : file.slice(hunk))];
 }

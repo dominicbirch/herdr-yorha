@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -114,6 +114,28 @@ test("a file moved into a folder of the same name still shows its deletion", asy
   assert.deepEqual(firstFileDiff(stdout).slice(-2), ["@@ -1 +0,0 @@", "-old"]);
 });
 
+test("a file that became a link shows both sides without the second patch's header", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  rmSync(join(folder, "gone.txt"));
+  symlinkSync("kept.txt", join(folder, "gone.txt"));
+  commit({});
+  const { stdout } = await git(fileDiffArguments("gone.txt", await findBranchBase(git)));
+  assert.deepEqual(firstFileDiff(stdout).filter(line => /^[-+@]/.test(line)),
+    ["--- a/gone.txt", "+++ /dev/null", "@@ -1 +0,0 @@", "-old", "@@ -0,0 +1 @@", "+kept.txt"]);
+});
+
+test("Meld shows committed line endings even when checkout would convert them", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  commit({ "windows.txt": "a\r\n" });
+  run("switch", "-qc", "feature");
+  commit({ ".gitattributes": "*.txt text eol=crlf\n", "windows.txt": "a\r\n" });
+  run("add", "--renormalize", ".");
+  run("commit", "-q", "--allow-empty", "-m", "Renormalise");
+  const { seen } = openMeld(t, folder, await findBranchBase(git), 'cat "$1/windows.txt" "$2/windows.txt" >"$SEEN"');
+  assert.equal(seen, "a\r\na\n");
+});
+
 test("uncommitted attributes do not change how committed files are compared", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
@@ -174,9 +196,8 @@ test("Meld gets read-only copies of both commits, away from the checkout", async
 test("a failed Meld start is reported even when preparing the files is slow", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
-  commit({ ".gitattributes": "*.txt filter=slow\n", "new.txt": "a\n" });
-  run("config", "filter.slow.smudge", "sleep 1.2; cat");
-  const { status, stderr } = openMeld(t, folder, await findBranchBase(git), "echo no display >&2; exit 42");
+  commit({ "new.txt": "a\n" });
+  const { status, stderr } = openMeld(t, folder, await findBranchBase(git), "echo no display >&2; exit 42", { chmod: "sleep 1.2" });
   assert.equal(status, 42);
   assert.match(stderr, /no display/);
 });
@@ -211,9 +232,8 @@ test("nothing is left behind when Meld cannot be started", async t => {
 test("a comparison that takes too long to prepare is reported and leaves no copies", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
-  commit({ ".gitattributes": "*.txt filter=slow\n", "new.txt": "a\n" });
-  run("config", "filter.slow.smudge", "sleep 30; cat");
-  const { status, stderr, left } = openMeld(t, folder, await findBranchBase(git), "exit 0", {}, 1);
+  commit({ "new.txt": "a\n" });
+  const { status, stderr, left } = openMeld(t, folder, await findBranchBase(git), "exit 0", { chmod: "sleep 30" }, 1);
   assert.notEqual(status, 0);
   assert.match(stderr, /took too long/);
   assert.deepEqual(left, []);
