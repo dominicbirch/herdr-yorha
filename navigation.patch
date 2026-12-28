@@ -65,7 +65,7 @@
 +import { tabLeadPanes, tabTree } from "./hierarchy.js";
  import { v_flex, h_flex } from "gpui-base";
 -import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
-+import { spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
++import { agents, spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 +
 +function openNewSpace(machine) {
 +  if (machine) run("space.new", { machine });
@@ -100,9 +100,9 @@
 +      const row = this.row(r, t, fill, fromIndex, sp);
 +      const tabs = r.w.tabs.filter(tab => !tab.settled);
 +      if (!tabs.length) return row;
-+      return v_flex().flex_none().child(row).children(tabTree(tabs, visiblePanes, allTerminals).map(({ depth, tab, child, hasPane }) => {
++      return v_flex().flex_none().child(row).children(tabTree(tabs, visiblePanes, allTerminals).map(({ depth, tab, child, pane }) => {
 +        const indent = 28 + 16 * depth;
-+        if (child) return this.childRow(t, child, hasPane, indent);
++        if (child) return this.childRow(t, child, pane, indent);
 +        const pane = leads.get(tab.id);
 +        const program = pane?.program;
 +        const companion = companions.has(tab.id);
@@ -135,22 +135,23 @@
 +      .map(el => this.drop.target(el, w, t))
        .child(
          h_flex()
-@@ -582,4 +615,14 @@
+@@ -582,4 +615,15 @@
    }
 
-+  childRow(t, child, hasPane, indent) {
-+    const label = child.name || child.template || child.program?.name || child.address;
++  childRow(t, child, pane, indent) {
++    const agent = agents().find(a => a.address === child.address);
++    const label = pane?.name || child.name || child.template || child.program?.name || child.address;
 +    return h_flex().id(`space-child-${child.address}`).h(26).pl(indent).pr(8).gap(6).rounded(5).items_center()
 +      .hover(el => el.bg(t.hover)).cursor_pointer().accessibility_label(`Open ${label}`)
-+      .on_click(() => run(hasPane ? "pane.focus" : "terminal.peek", { terminal: child.address }))
++      .on_click(() => run(pane ? "pane.focus" : "terminal.peek", { terminal: child.address }))
 +      .child(appIcon(child.program, 14, t) ?? svg("mods/workspace-chrome/terminal.svg").size(14).flex_none().text_color(t.muted))
 +      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(label))
-+      .child(mark(t, childStatus(child), true));
++      .child(mark(t, agent?.status ?? childStatus(child), true));
 +  }
 +
    compact({ w }, t, fill) {
      const emoji = EMOJI.exec(w.name)?.[0];
-@@ -596,4 +639,5 @@
+@@ -596,4 +640,5 @@
        .on_click(() => run("space.select", { id: w.id }))
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))

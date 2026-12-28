@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from install import install
 from tools import pair_chat
@@ -24,27 +24,69 @@ class PairChatTest(unittest.TestCase):
         self.assertFalse([key for key in env if key.startswith(("HC_", "HERDR_"))])
         self.assertEqual(env["EDITOR"], "vi")
 
-    def test_running_group_is_reopened_without_starting_another(self):
-        agents = [{"name": "codex", "workspace_id": "w1"}]
+    def open_group(self, panes, agents):
+        """Open the chat, then run one status poll for each list of panes."""
+        polls = iter(panes)
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"),
+              patch.object(pair_chat.Session, "is_running", return_value=True),
               patch.object(pair_chat.Session, "agents", return_value=agents),
-              patch.object(pair_chat.Session, "start") as start,
-              patch.object(pair_chat.Session, "open_chat") as open_chat,
-              patch.object(pair_chat.Session, "terminals", return_value=["chat", "codex", "claude"]) as terminals,
+              patch.object(pair_chat.Session, "open_chat", return_value={"workspace_id": "w1", "tab_id": "w1:t1"}) as open_chat,
+              patch.object(pair_chat.Session, "call", side_effect=lambda *_: {"panes": next(polls)}),
+              patch.object(pair_chat, "in_layout", return_value=True),
               patch.object(pair_chat, "show_members") as show_members,
               patch.object(pair_chat.Session, "attach") as attach):
             pair_chat.open_group()
-        start.assert_not_called()
-        open_chat.assert_not_called()
-        terminals.assert_called_once_with("w1")
-        show_members.assert_called_once_with(["codex", "claude"])
-        self.assertEqual(attach.call_args.args[0], "chat")
+            terminal, status = attach.call_args.args
+            for _ in panes[1:]:
+                status(agents)
+        return terminal, open_chat, show_members
 
-    def test_chat_is_the_first_pane_whatever_the_screen_order(self):
-        panes = [{"pane_id": "w1:p10", "terminal_id": "late"}, {"pane_id": "w1:p2", "terminal_id": "codex"},
-                 {"pane_id": "w1:p1", "terminal_id": "chat"}]
-        with patch.object(pair_chat.Session, "call", return_value={"panes": panes}):
-            self.assertEqual(pair_chat.Session(Path("/work")).terminals("w1"), ["chat", "codex", "late"])
+    @staticmethod
+    def pane(number, tab="w1:t1"):
+        return {"pane_id": f"w1:p{number}", "terminal_id": f"term{number}", "tab_id": tab}
+
+    def test_reopening_shows_only_the_chats_own_terminals(self):
+        agents = [{"workspace_id": "w1", "tab_id": "w1:t1", "agent_status": "idle"}]
+        panes = [self.pane(10), self.pane(3), self.pane(4, "w1:t2"), self.pane(2), self.pane(1)]
+        terminal, open_chat, show_members = self.open_group([panes, panes, panes], agents)
+        open_chat.assert_not_called()
+        self.assertEqual(terminal, "term1")
+        show_members.assert_called_once_with(["term2", "term3"])
+
+    def test_members_that_start_late_still_join_the_chat(self):
+        chat, codex, claude = self.pane(1), self.pane(2), self.pane(3)
+        terminal, open_chat, show_members = self.open_group([[chat], [chat], [chat, codex], [chat, codex, claude]], [])
+        open_chat.assert_called_once_with()
+        self.assertEqual(terminal, "term1")
+        show_members.assert_called_once_with(["term2", "term3"])
+
+    def test_a_member_takes_over_only_once_it_is_in_the_layout(self):
+        def layout(*terminals):
+            blocks = [{"type": "block", "id": t, "content": {"terminal": t}} for t in terminals]
+            return {"version": 1, "value": {"spaces": [{"tabs": [{"root": {"type": "row", "children": blocks}}]}]}}
+        with (patch.dict(os.environ, HC_TERMINAL_ID="t2"), patch.object(pair_chat.time, "sleep"),
+              patch.object(pair_chat, "core", side_effect=[layout("t1"), layout("t1"), layout("t1", "t2")]) as core,
+              patch.object(pair_chat.Session, "attach") as attach):
+            pair_chat.open_member("codex")
+        self.assertEqual(core.call_count, 3)
+        attach.assert_called_once()
+
+    def test_only_a_failed_attachment_is_an_error(self):
+        session = pair_chat.Session(Path("/work"))
+        def attach(message):
+            with patch.object(pair_chat.sp, "run", return_value=Mock(returncode=1, stderr=message)), patch.object(session, "report_status"):
+                session.attach("term", Mock())
+        attach("herdr: server shut down: terminal attach taken over\n")
+        attach("herdr: server shut down: server is shutting down\n")
+        with self.assertRaisesRegex(RuntimeError, "term not found"):
+            attach("herdr: server shut down: terminal attach failed: terminal term not found\n")
+
+    def test_a_recovery_label_failure_leaves_the_saved_layout_alone(self):
+        root = {"id": "tab", "type": "row", "children": [{"id": "p1", "type": "block", "content": {"terminal": "t1"}}]}
+        saved = {"version": 1, "value": {"spaces": [{"id": "s", "tabs": [{"id": "tab", "root": root}]}]}}
+        with patch.object(pair_chat, "core", side_effect=[saved, {"version": 2}, RuntimeError("gone"), {}]) as core:
+            pair_chat.add_to_layout("t1", ["t2", "t3"])
+        self.assertEqual(core.call_count, 4)
 
     def test_members_fill_the_space_above_the_chat(self):
         chat = {"id": "p1", "type": "block", "content": {"terminal": "t1"}}

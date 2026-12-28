@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Show a herdr-chat group as Herdr Desktop panes. A windowless Herdr session runs its terminals."""
+import contextlib
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ import uuid
 HERDR = str(Path.home() / ".local/bin/herdr")
 CHAT = str(Path.home() / ".local/bin/herdr-chat")
 SERVER_START_SECONDS = 10
-MEMBER_START_SECONDS = 20
+LAYOUT_WAIT_SECONDS = 30
 MEMBER_COUNT = 2
 MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
@@ -56,10 +57,11 @@ class Session:
     def agents(self):
         return self.call("agent", "list")["agents"]
 
-    def terminals(self, workspace):
+    def terminals(self, chat):
         """The chat's terminal, then its members'. herdr-chat splits the members off the first pane."""
-        panes = self.call("pane", "list", "--workspace", workspace)["panes"]
-        return [pane["terminal_id"] for pane in sorted(panes, key=pane_number)]
+        panes = self.call("pane", "list", "--workspace", chat["workspace_id"])["panes"]
+        group = sorted((pane for pane in panes if pane["tab_id"] == chat["tab_id"]), key=pane_number)
+        return [pane["terminal_id"] for pane in group[:1 + MEMBER_COUNT]]
 
     def is_running(self):
         try:
@@ -81,32 +83,32 @@ class Session:
         workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", "Pair chat", "--focus")
         self.call("pane", "run", workspace["root_pane"]["pane_id"],
                   f"{CHAT} --effort medium && {HERDR} session stop {self.name}")
-        workspace_id = workspace["workspace"]["workspace_id"]
-        deadline = time.monotonic() + MEMBER_START_SECONDS
-        while len(self.terminals(workspace_id)) <= MEMBER_COUNT and time.monotonic() < deadline:
-            time.sleep(0.2)
-        return workspace_id
+        return workspace["root_pane"]
 
     def attach(self, terminal, status):
         stopped = threading.Event()
         reporter = threading.Thread(target=self.report_status, args=(status, stopped))
         reporter.start()
         try:
-            sp.run(self.command("terminal", "attach", terminal, "--takeover"), env=self.env, cwd=self.folder)
+            ended = sp.run(self.command("terminal", "attach", terminal, "--takeover"), env=self.env, cwd=self.folder,
+                           stderr=sp.PIPE, text=True)
         finally:
             stopped.set()
             reporter.join()
+        # Takeovers and shutdowns also exit with 1, so only the message tells them apart.
+        if "attach failed" in ended.stderr or (ended.returncode and not ended.stderr):
+            raise RuntimeError(ended.stderr.strip() or f"Herdr stopped with code {ended.returncode}")
 
     def report_status(self, status, stopped):
         shown = None
-        while not stopped.wait(STATUS_POLL_SECONDS):
-            try:
+        while not stopped.is_set():
+            # The session may be stopping, or the layout changing. The next poll tries again.
+            with contextlib.suppress(OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError):
                 report = status(self.agents())
-            except (OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError):
-                continue  # The session may be stopping. The next poll tries again.
-            if report != shown:
-                write_status(report or "state=clear")
-                shown = report
+                if report != shown:
+                    write_status(report or "state=clear")
+                    shown = report
+            stopped.wait(STATUS_POLL_SECONDS)
         write_status("state=clear")
 
     def stop_if_finished(self):
@@ -183,7 +185,8 @@ def add_to_layout(chat, members):
         except LayoutConflict:
             continue
         for member in members:
-            core("terminal.label", terminal=member, labels={"herdr.space": space["id"], "herdr.tab": tab["id"]})
+            with contextlib.suppress(OSError, RuntimeError, ValueError, sp.SubprocessError):  # Only used for recovery.
+                core("terminal.label", terminal=member, labels={"herdr.space": space["id"], "herdr.tab": tab["id"]})
         return
     raise LayoutConflict
 
@@ -208,20 +211,49 @@ def show_members(terminals):
 def open_group():
     if not os.environ.get("HC_TERMINAL_ID"):
         raise RuntimeError("Open Pair chat from Herdr Desktop")
+    wait_for_own_pane()
     session = Session(Path.cwd().resolve())
     if not session.is_running():
         session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
         session.start()
     agents = session.agents()
-    workspace = agents[0]["workspace_id"] if agents else session.open_chat()
-    chat, *members = session.terminals(workspace)
-    if members:
-        show_members(members)
-    session.attach(chat, group_status)
+    chat = agents[0] if agents else session.open_chat()
+    session.attach(session.terminals(chat)[0], show_members_when_ready(session, chat, reopened=bool(agents)))
     session.stop_if_finished()
 
 
+def show_members_when_ready(session, chat, reopened):
+    shown = False
+
+    def status(agents):
+        nonlocal shown
+        if not shown:
+            members = session.terminals(chat)[1:]
+            if len(members) == MEMBER_COUNT or reopened:
+                show_members(members)
+                shown = True
+        return group_status(agents)
+    return status
+
+
+def in_layout(terminal):
+    def shows(node):
+        return node.get("content", {}).get("terminal") == terminal or any(map(shows, node.get("children", [])))
+    spaces = core("doc.get", name="herdr-app")["value"]["spaces"]
+    return any(shows(tab["root"]) for space in spaces for tab in space["tabs"])
+
+
+def wait_for_own_pane():
+    deadline = time.monotonic() + LAYOUT_WAIT_SECONDS
+    while not in_layout(os.environ["HC_TERMINAL_ID"]):
+        if time.monotonic() > deadline:
+            raise RuntimeError("This terminal has no pane in Herdr Desktop")
+        time.sleep(0.1)
+
+
 def open_member(terminal):
+    # Taking over any earlier would blank the pane that shows this member now, even if the new layout fails.
+    wait_for_own_pane()
     Session(Path.cwd().resolve()).attach(terminal, member_status(terminal))
 
 

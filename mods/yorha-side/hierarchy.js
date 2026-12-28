@@ -1,12 +1,12 @@
 function tabFinder(panes, terminals) {
   const parents = new Map(terminals.map(({ address, parent }) => [address, parent]));
-  const tabs = new Map(panes.filter(pane => pane.terminal).map(pane => [pane.terminal, pane.tab]));
+  const shown = new Map(panes.filter(pane => pane.terminal).map(pane => [pane.terminal, pane]));
   return {
-    tabOf: address => tabs.get(address),
+    paneOf: address => shown.get(address),
     parentTabOf(address) {
       let ancestor = parents.get(address);
-      while (ancestor && !tabs.has(ancestor)) ancestor = parents.get(ancestor);
-      return tabs.get(ancestor);
+      while (ancestor && !shown.has(ancestor)) ancestor = parents.get(ancestor);
+      return shown.get(ancestor)?.tab;
     },
   };
 }
@@ -17,10 +17,9 @@ export function tabLeadPanes(panes, terminals) {
 }
 
 export function tabTree(tabs, panes, terminals) {
-  const { tabOf, parentTabOf } = tabFinder(panes, terminals);
+  const { paneOf, parentTabOf } = tabFinder(panes, terminals);
   const shownTabs = new Map(tabs.map(tab => [tab.id, tab]));
-  const live = terminals.filter(terminal => terminal.state === "live");
-  const childrenOf = address => live.filter(terminal => terminal.parent === address);
+  const childrenOf = address => terminals.filter(terminal => terminal.parent === address);
   const leads = tabLeadPanes(panes, terminals).filter(pane => pane.terminal);
   const leadsOf = tab => leads.filter(pane => pane.tab === tab.id);
   const startedElsewhere = tab => {
@@ -32,12 +31,14 @@ export function tabTree(tabs, panes, terminals) {
   const placed = new Set();
   const placeChildren = (address, tab, depth) => {
     for (const child of childrenOf(address)) {
-      const childTab = tabOf(child.address);
-      if (!childTab || childTab === tab.id) {
-        rows.push({ depth, child, hasPane: Boolean(childTab) });
+      const pane = paneOf(child.address);
+      if (!pane && child.state !== "live") {
+        placeChildren(child.address, tab, depth);
+      } else if (!pane || pane.tab === tab.id) {
+        rows.push({ depth, child, pane });
         placeChildren(child.address, tab, depth + 1);
-      } else if (shownTabs.has(childTab) && startedElsewhere(shownTabs.get(childTab))) {
-        placeTab(shownTabs.get(childTab), depth);
+      } else if (shownTabs.has(pane.tab) && startedElsewhere(shownTabs.get(pane.tab))) {
+        placeTab(shownTabs.get(pane.tab), depth);
       }
     }
   };

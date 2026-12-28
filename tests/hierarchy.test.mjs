@@ -32,6 +32,12 @@ test("split children are listed under their shared tab", () => {
   assert.deepEqual(tree([{ id: "pair" }], panes, terminals), [[0, "pair"], [1, "codex"], [2, "helper"], [1, "claude"]]);
 });
 
+test("a live helper stays visible when the one that started it has finished", () => {
+  const terminals = [live("chat"), { ...live("done", "chat"), state: "finished" }, live("survivor", "done"), live("helper", "survivor")];
+  const panes = ["chat", "survivor"].map(terminal => ({ terminal, tab: "pair" }));
+  assert.deepEqual(tree([{ id: "pair" }], panes, terminals), [[0, "pair"], [1, "survivor"], [2, "helper"]]);
+});
+
 test("a tab is represented by the terminal that started the others", () => {
   const terminals = [live("chat"), live("codex", "chat"), live("other")];
   const panes = [{ terminal: "codex", tab: "pair" }, { terminal: "chat", tab: "pair" }, { terminal: "other", tab: "solo" }, { terminal: null, tab: "mod" }];
