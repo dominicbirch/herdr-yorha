@@ -2,20 +2,22 @@
 // Copying from an empty repository that borrows this one's objects avoids its .git/info/attributes too.
 // Raw entries are ":<old mode> <new mode> <old commit> <new commit> <status>", then the path.
 const PREPARE_COPIES = `work=$1 base=$2 head=$3
+mapfile -t inherited < <(git rev-parse --local-env-vars) && unset "\${inherited[@]}" # Or GIT_INDEX_FILE could name the checkout's index.
+git --attr-source="$head" diff --numstat --text --no-renames --ignore-submodules=none "$base" "$head" -- >/dev/null && # Fetches what a partial clone lacks.
 no_attributes=$(git hash-object -t tree /dev/null) &&
 objects=$(git rev-parse --path-format=absolute --git-path objects) &&
 git init -q --template= --object-format="$(git rev-parse --show-object-format)" "$work/raw" &&
 mkdir -p "$work/raw/.git/objects/info" && printf '%s\\n' "$objects" >"$work/raw/.git/objects/info/alternates" || exit
 copy_changed_files() {
   git -C "$work/raw" read-tree "$2" &&
-  git diff --name-only -z --no-renames --ignore-submodules=none --diff-filter="$3" "$base" "$head" >"$work/paths" &&
+  git diff --name-only -z --no-renames --ignore-submodules=none --diff-filter="$3" "$base" "$head" -- >"$work/paths" &&
   mkdir "$work/$1" &&
   git -C "$work/raw" --attr-source="$no_attributes" -c core.attributesFile=/dev/null -c core.autocrlf=false -c core.symlinks=false \\
     checkout-index -z --stdin --prefix="$work/$1/" <"$work/paths"
 }
 mark_submodules() {
   local entry path old_mode new_mode old_commit new_commit
-  git diff --raw -z --no-abbrev --no-renames --ignore-submodules=none "$base" "$head" >"$work/entries" || return
+  git diff --raw -z --no-abbrev --no-renames --ignore-submodules=none "$base" "$head" -- >"$work/entries" || return
   while IFS= read -r -d '' entry && IFS= read -r -d '' path; do
     read -r old_mode new_mode old_commit new_commit _ <<<"\${entry#:}"
     if [ "$old_mode" = 160000 ]; then mark_submodule "$work/base/$path" "$old_commit" || return; fi

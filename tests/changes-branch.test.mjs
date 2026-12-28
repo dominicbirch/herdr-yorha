@@ -11,6 +11,7 @@ import { meldCommand } from "../mods/yorha-changes/meld.js";
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"];
 
 process.env.GIT_CONFIG_GLOBAL = process.env.GIT_CONFIG_SYSTEM = "/dev/null";
+for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).trim().split("\n")) delete process.env[name];
 
 function repository(t, branch) {
   const folder = mkdtempSync(join(tmpdir(), "yorha-changes-"));
@@ -146,6 +147,44 @@ test("Meld shows committed content whatever the repository's local attributes sa
   writeFileSync(join(folder, ".git/info/attributes"), "*.txt filter=same\n");
   run("config", "filter.same.smudge", "echo same");
   assert.equal(openMeld(t, folder, await findBranchBase(git), 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\ntwo\n");
+});
+
+test("preparing Meld copies leaves staged changes alone, even when Git names the index", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "new.txt": "a\n" });
+  const base = await findBranchBase(git);
+  writeFileSync(join(folder, "kept.txt"), "staged\n");
+  run("add", "kept.txt");
+  writeFileSync(join(folder, "kept.txt"), "unstaged\n");
+  process.env.GIT_DIR = join(folder, ".git");
+  process.env.GIT_INDEX_FILE = join(folder, ".git/index");
+  t.after(() => { delete process.env.GIT_DIR; delete process.env.GIT_INDEX_FILE; });
+  assert.equal(openMeld(t, folder, base, 'cat "$2/new.txt" >"$SEEN"').seen, "a\n");
+  assert.equal(run("show", ":kept.txt"), "staged");
+});
+
+test("Meld opens a partial clone whose files have not been fetched", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "kept.txt": "two\n" });
+  const base = await findBranchBase(git);
+  run("config", "uploadpack.allowFilter", "true");
+  run("config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = join(mkdtempSync(join(tmpdir(), "yorha-clone-")), "clone");
+  t.after(() => rmSync(join(clone, ".."), { recursive: true, force: true }));
+  run("clone", "-q", "--no-checkout", "--filter=blob:none", `file://${folder}`, clone);
+  assert.equal(openMeld(t, clone, base, 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\ntwo\n");
+});
+
+test("a file named after a commit does not break the comparison", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "new.txt": "a\n" });
+  const base = await findBranchBase(git);
+  writeFileSync(join(folder, base.head), "");
+  assert.deepEqual((await committedChanges(git, base)).map(file => file.path), ["new.txt"]);
+  assert.equal(openMeld(t, folder, base, 'cat "$2/new.txt" >"$SEEN"').seen, "a\n");
 });
 
 test("uncommitted attributes do not change how committed files are compared", async t => {

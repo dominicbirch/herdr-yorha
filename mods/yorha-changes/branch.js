@@ -36,8 +36,8 @@ async function requirePinnedAttributes(git) {
 export async function committedChanges(git, base) {
   await requirePinnedAttributes(git);
   const diff = committedDiff(base), stats = Object.create(null);
-  const fields = (await gitOutput(git, [...diff, "--name-status", "-z", "--no-renames"])).split("\0");
-  addStats(stats, await gitOutput(git, [...diff, "--numstat", "-z", "--no-renames"]));
+  const fields = (await gitOutput(git, [...diff, "--name-status", "-z", "--no-renames", "--"])).split("\0");
+  addStats(stats, await gitOutput(git, [...diff, "--numstat", "-z", "--no-renames", "--"]));
   const files = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const path = fields[i + 1];
