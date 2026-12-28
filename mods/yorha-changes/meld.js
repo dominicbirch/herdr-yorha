@@ -9,19 +9,28 @@ copy_changed_files() {
   GIT_INDEX_FILE="$work/index" git read-tree "$2" &&
   git diff --name-only -z --no-renames --ignore-submodules=none --diff-filter="$3" "$base" "$head" >"$work/paths" &&
   mkdir "$work/$1" &&
-  GIT_ATTR_SOURCE="$2" GIT_INDEX_FILE="$work/index" git -c core.symlinks=false checkout-index -z --stdin --prefix="$work/$1/" <"$work/paths" &&
-  GIT_INDEX_FILE="$work/index" git ls-files --stage -z | tr "\\0" "\\n" >"$work/entries" || return
-  # Git leaves an empty folder where a submodule was.
-  while IFS="$tab" read -r entry path; do
-    case $entry in 160000*) ;; *) continue ;; esac
-    commit=\${entry#* }
-    rmdir "$work/$1/$path" 2>/dev/null && echo "Subproject commit \${commit%% *}" >"$work/$1/$path"
-  done <"$work/entries"
-  find "$work/$1" -type f -exec chmod a-w {} +
+  GIT_ATTR_SOURCE="$2" GIT_INDEX_FILE="$work/index" git -c core.symlinks=false checkout-index -z --stdin --prefix="$work/$1/" <"$work/paths"
 }
-tab=$(printf '\\t')
+# Git leaves an empty folder where a submodule was. Raw entries are ":<old mode> <new mode> <old commit> <new commit> <status>", then the path.
+mark_submodules() {
+  git diff --raw -z --no-abbrev --no-renames --ignore-submodules=none "$base" "$head" >"$work/entries" &&
+  xargs -0 -n 200 sh -c '
+    work=$1
+    shift
+    mark() { rmdir "$1" && echo "Subproject commit $2" >"$1"; }
+    while [ $# -ge 2 ]; do
+      entry=\${1#:} path=$2
+      shift 2
+      old_mode=\${entry%% *} entry=\${entry#* }
+      new_mode=\${entry%% *} entry=\${entry#* }
+      old_commit=\${entry%% *} entry=\${entry#* }
+      if [ "$old_mode" = 160000 ]; then mark "$work/base/$path" "$old_commit" || exit; fi
+      if [ "$new_mode" = 160000 ]; then mark "$work/branch/$path" "\${entry%% *}" || exit; fi
+    done' mark-submodules "$work" <"$work/entries"
+}
 if [ $# = 2 ]; then
-  copy_changed_files base "$base" a && copy_changed_files branch "$head" d || exit 1
+  copy_changed_files base "$base" a && copy_changed_files branch "$head" d && mark_submodules || exit 1
+  find "$work/base" "$work/branch" -type f -exec chmod a-w {} +
   set -- "$work/base" "$work/branch"
 fi
 setsid sh -c 'work=$1; shift; meld "$@"; code=$?; rm -rf "$work"; exit $code' open-meld "$work" "$@" </dev/null >"$log" 2>&1 &

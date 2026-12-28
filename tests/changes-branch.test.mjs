@@ -183,8 +183,8 @@ test("a failed Meld start is reported even when preparing the files is slow", as
 
 test("Meld shows which commit a changed submodule points to", async t => {
   const { run, commit, git, folder } = repository(t, "main");
-  const path = 'sub "日本語" \\ module';
-  writeFileSync(join(folder, ".gitmodules"), `[submodule "sub"]\n\tpath = "${path.replace(/["\\]/g, "\\$&")}"\n\turl = ./sub\n\tignore = all\n`);
+  const path = '\tsub "日本語" \\\nmodule\t';
+  writeFileSync(join(folder, ".gitmodules"), `[submodule "sub"]\n\tpath = "${path.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\n").replace(/\t/g, "\\t")}"\n\turl = ./sub\n\tignore = all\n`);
   const [first, second] = ["1", "2"].map(digit => digit.repeat(run("rev-parse", "HEAD").length));
   run("update-index", "--add", "--cacheinfo", `160000,${first},${path}`);
   run("commit", "-qm", "Add submodule");
@@ -192,8 +192,10 @@ test("Meld shows which commit a changed submodule points to", async t => {
   run("update-index", "--cacheinfo", `160000,${second},${path}`);
   run("commit", "-qm", "Move submodule");
   const base = await findBranchBase(git);
+  run("config", "diff.submodule", "log");
   assert.deepEqual((await committedChanges(git, base)).map(file => file.path), [path]);
-  const { seen } = openMeld(t, folder, base, 'cat "$1"/sub* "$2"/sub* >"$SEEN"');
+  assert.deepEqual(firstFileDiff((await git(fileDiffArguments(path, base))).stdout).slice(-2), [`-Subproject commit ${first}`, `+Subproject commit ${second}`]);
+  const { seen } = openMeld(t, folder, base, 'cat "$1"/*sub* "$2"/*sub* >"$SEEN"');
   assert.equal(seen, `Subproject commit ${first}\nSubproject commit ${second}\n`);
 });
 
@@ -204,4 +206,16 @@ test("nothing is left behind when Meld cannot be started", async t => {
   const { status, left } = openMeld(t, folder, await findBranchBase(git), "exit 0", { setsid: "exit 127" });
   assert.equal(status, 127);
   assert.deepEqual(left, []);
+});
+
+test("submodules are marked among many changed files", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit(Object.fromEntries(Array.from({ length: 250 }, (_, number) => [`file ${number}.txt`, "a\n"])));
+  const revision = run("rev-parse", "HEAD");
+  run("update-index", "--add", "--cacheinfo", `160000,${revision},zz`);
+  run("commit", "-qm", "Add submodule");
+  const { status, seen } = openMeld(t, folder, await findBranchBase(git), 'ls "$2" | wc -l >"$SEEN"; cat "$2/zz" >>"$SEEN"');
+  assert.equal(status, 0);
+  assert.equal(seen.trim(), `251\nSubproject commit ${revision}`);
 });

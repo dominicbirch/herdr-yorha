@@ -26,7 +26,7 @@ export async function findBranchBase(git) {
 }
 
 // Without a pinned source, Git applies the checkout's uncommitted .gitattributes to committed files.
-const committedDiff = ({ commit, head }) => [`--attr-source=${head}`, "diff", "--ignore-submodules=none", commit, head];
+const committedDiff = ({ commit, head }) => [`--attr-source=${head}`, "diff", "--ignore-submodules=none", "--submodule=short", commit, head];
 
 async function requirePinnedAttributes(git) {
   const [, major, minor] = /(\d+)\.(\d+)/.exec(await gitOutput(git, ["--version"])).map(Number);
