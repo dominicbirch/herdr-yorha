@@ -57,20 +57,26 @@ class PairChatTest(unittest.TestCase):
         return {**pane, "agent_status": status}
 
     def test_reopening_adds_the_chats_own_agents_before_taking_over_its_view(self):
-        chat, codex, shell, claude = self.chat_pane(), self.pane(2), self.pane(3), self.pane(10)
-        elsewhere = self.pane(1, "w2:t1")
-        agents = [self.agent(elsewhere), self.agent(claude), self.agent(codex)]
-        steps, _ = self.open_group([[elsewhere, claude, shell, codex, chat]], agents)
+        chat, codex, claude, added_later = self.chat_pane(9), self.pane(10), self.pane(11), self.pane(12)
+        elsewhere = self.pane(10, "w2:t1")
+        agents = [self.agent(elsewhere), self.agent(added_later), self.agent(codex)]
+        steps, _ = self.open_group([[elsewhere, claude, added_later, codex, chat]] * 2, agents)
         self.assertEqual(steps, [("show_members", [codex["terminal_id"], claude["terminal_id"]]), ("attach", chat["terminal_id"])])
 
     def test_a_closed_agents_place_is_not_given_to_another_terminal(self):
-        chat, shell, claude = self.chat_pane(), self.pane(2), self.pane(3)
-        steps, _ = self.open_group([[chat, shell, claude]], [self.agent(claude)])
+        chat, claude, other_codex = self.chat_pane(), self.pane(3), self.pane(4)
+        steps, _ = self.open_group([[chat, claude, other_codex]] * 2, [self.agent(claude), self.agent(other_codex)])
         self.assertEqual(steps, [("show_members", [claude["terminal_id"]]), ("attach", chat["terminal_id"])])
+
+    def test_panes_without_a_known_program_are_not_the_chat(self):
+        session = pair_chat.Session(Path("/work"))
+        for info in ({}, {"foreground_processes": [{"name": "fish"}]}):
+            with patch.object(session, "call", return_value={"process_info": info}):
+                self.assertFalse(session.runs_chat(self.pane(1)))
 
     def test_a_chat_that_is_still_starting_is_not_started_twice(self):
         chat, codex, claude = self.chat_pane(), self.pane(2), self.pane(3)
-        steps, _ = self.open_group([[chat], [chat, codex, claude]], [])
+        steps, _ = self.open_group([[chat], [chat], [chat, codex, claude]], [])
         self.assertEqual(steps, [("attach", chat["terminal_id"]), ("show_members", [codex["terminal_id"], claude["terminal_id"]])])
 
     def test_the_session_stops_only_once_the_chat_and_its_agents_are_gone(self):
@@ -87,6 +93,7 @@ class PairChatTest(unittest.TestCase):
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"), patch.object(pair_chat, "in_layout", return_value=True),
               patch.object(pair_chat.Session, "agents", return_value=[self.agent(codex)]),
               patch.object(pair_chat.Session, "find_chat", return_value=chat),
+              patch.object(pair_chat.Session, "panes", return_value=[chat, codex]),
               patch.object(pair_chat, "show_members", side_effect=pair_chat.MembersNotShown),
               patch.object(pair_chat.Session, "attach") as attach, self.assertRaises(pair_chat.MembersNotShown)):
             pair_chat.open_group()
@@ -117,7 +124,7 @@ class PairChatTest(unittest.TestCase):
 
     def test_members_that_start_late_still_join_the_chat(self):
         chat, codex, claude = self.chat_pane(), self.pane(2), self.pane(3)
-        steps, _ = self.open_group([[], [chat, codex], [chat, codex, claude]], [])
+        steps, _ = self.open_group([[], [chat], [chat, codex], [chat, codex, claude]], [])
         self.assertEqual(steps, [("open_chat", None), ("attach", chat["terminal_id"]),
                                  ("show_members", [codex["terminal_id"], claude["terminal_id"]])])
 

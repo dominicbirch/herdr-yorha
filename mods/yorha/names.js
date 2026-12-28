@@ -7,7 +7,13 @@ export function agentLabel(agent, tab, paired = false) {
   return agent.pane_name || (!paired && tabLabel(tab)) || agent.title || agent.program?.name || agent.tab_name;
 }
 
-export function nameSnapshot(spaces, panes, agents) {
+// These show an agent that runs in another Herdr session, so its saved session cannot be renamed from here.
+function pairChatTerminals(terminals) {
+  return new Set(terminals.filter(({ argv }) => argv?.some(argument => argument.endsWith("/pair_chat.py"))).map(({ address }) => address));
+}
+
+export function nameSnapshot(spaces, panes, agents, terminals) {
+  const shownElsewhere = pairChatTerminals(terminals);
   const tabs = new Map(spaces.flatMap(s => s.tabs.map(t => [t.id, { ...t, machine: s.machine }])));
   const sessions = new Map(agents.map(a => [a.pane, a]));
   const counts = new Map();
@@ -18,7 +24,7 @@ export function nameSnapshot(spaces, panes, agents) {
     if (!tab || tab.machine || !p.terminal) continue;
     const agent = sessions.get(p.pane);
     snapshot.set(p.pane, {
-      pane: p.pane, tab: p.tab, terminal: p.terminal, provider: agent?.app,
+      pane: p.pane, tab: p.tab, terminal: p.terminal, provider: shownElsewhere.has(p.terminal) ? undefined : agent?.app,
       paneName: p.name || "", tabName: tab.named ? tab.name : "",
       single: tab.panes === 1, paired: counts.get(p.tab) > 1,
     });

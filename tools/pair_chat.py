@@ -68,10 +68,16 @@ class Session:
 
     def runs_chat(self, pane):
         info = self.call("pane", "process-info", "--pane", pane["pane_id"])["process_info"]
-        return any(CHAT in process["argv"] for process in info["foreground_processes"])
+        return any(CHAT in process.get("argv", []) for process in info.get("foreground_processes", []))
 
     def find_chat(self):
         return next(filter(self.runs_chat, self.panes()), None)
+
+    def members(self, chat):
+        # herdr-chat opens its agents' panes straight after its own, and Herdr never reuses a pane number.
+        numbers = range(pane_number(chat) + 1, pane_number(chat) + 1 + MEMBER_COUNT)
+        panes = [pane for pane in self.panes() if pane["tab_id"] == chat["tab_id"] and pane_number(pane) in numbers]
+        return [pane["terminal_id"] for pane in sorted(panes, key=pane_number)]
 
     def is_running(self):
         try:
@@ -246,16 +252,11 @@ def open_group():
     if agents and not chat:
         raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
     chat = chat or session.open_chat()
-    members = first_members(agent for agent in agents if agent["tab_id"] == chat["tab_id"])
+    members = session.members(chat)
     if members:
         show_members(members)  # Before taking over the chat, so a failure leaves the previous view working.
     session.attach(chat["terminal_id"], report_group(session, chat, members))
     session.stop_if_finished()
-
-
-def first_members(panes):
-    """herdr-chat opens its agents' panes before any others in its tab."""
-    return [pane["terminal_id"] for pane in sorted(panes, key=pane_number)[:MEMBER_COUNT]]
 
 
 def report_group(session, chat, members):
@@ -264,9 +265,7 @@ def report_group(session, chat, members):
         if not session.runs_chat(chat):
             return None
         if not members:
-            # Herdr may not recognise an agent that is still asking to sign in, so go by its pane.
-            started = first_members(pane for pane in session.panes()
-                                    if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"])
+            started = session.members(chat)
             if len(started) == MEMBER_COUNT:
                 show_members(started)
                 members = started

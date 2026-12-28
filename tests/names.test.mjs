@@ -10,7 +10,7 @@ function snapshot(tabName, paneName = "", options = {}) {
   const agents = [{ ...session, ...options.agent }];
   if (options.paired) agents.push({ ...session, pane: "q" });
   return nameSnapshot([{ tabs: [tab], machine: options.machine }],
-    [{ tab: "a", pane: "p", name: paneName, terminal: options.terminal || "t1" }], agents);
+    [{ tab: "a", pane: "p", name: paneName, terminal: options.terminal || "t1" }], agents, options.terminals || []);
 }
 
 test("explicit titles win over live status and launch defaults", () => {
@@ -57,4 +57,9 @@ test("a shared tab groups sessions without overwriting either individual title",
   assert.deepEqual(nameChanges(before, snapshot("New", "", paired)), []);
   assert.deepEqual(nameChanges(before, snapshot("Old", "Review", paired)),
     [{ provider: "claude-code", name: "Review", terminal: "t1", tab: "a", pane: "p" }]);
+});
+
+test("renaming a Pair chat agent stays in the desktop", () => {
+  const paired = { paired: true, terminals: [{ address: "t1", argv: ["/usr/bin/python3", "-I", "/tools/pair_chat.py", "term"] }, { address: "t2" }] };
+  assert.deepEqual(nameChanges(snapshot("Old", "", paired), snapshot("Old", "Review", paired)), []);
 });
