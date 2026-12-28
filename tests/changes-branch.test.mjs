@@ -10,6 +10,8 @@ import { meldCommand } from "../mods/yorha-changes/meld.js";
 
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"];
 
+process.env.GIT_CONFIG_GLOBAL = process.env.GIT_CONFIG_SYSTEM = "/dev/null";
+
 function repository(t, branch) {
   const folder = mkdtempSync(join(tmpdir(), "yorha-changes-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -134,6 +136,16 @@ test("Meld shows committed line endings even when checkout would convert them", 
   run("commit", "-q", "--allow-empty", "-m", "Renormalise");
   const { seen } = openMeld(t, folder, await findBranchBase(git), 'cat "$1/windows.txt" "$2/windows.txt" >"$SEEN"');
   assert.equal(seen, "a\r\na\n");
+});
+
+test("Meld shows committed content whatever the repository's local attributes say", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "kept.txt": "two\n" });
+  mkdirSync(join(folder, ".git/info"), { recursive: true });
+  writeFileSync(join(folder, ".git/info/attributes"), "*.txt filter=same\n");
+  run("config", "filter.same.smudge", "echo same");
+  assert.equal(openMeld(t, folder, await findBranchBase(git), 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\ntwo\n");
 });
 
 test("uncommitted attributes do not change how committed files are compared", async t => {

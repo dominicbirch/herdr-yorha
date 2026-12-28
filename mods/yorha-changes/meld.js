@@ -1,12 +1,16 @@
 // Attributes and line-ending settings convert files on checkout, which can hide a committed change.
+// Copying from an empty repository that borrows this one's objects avoids its .git/info/attributes too.
 // Raw entries are ":<old mode> <new mode> <old commit> <new commit> <status>", then the path.
 const PREPARE_COPIES = `work=$1 base=$2 head=$3
-no_attributes=$(git hash-object -t tree /dev/null) || exit
+no_attributes=$(git hash-object -t tree /dev/null) &&
+objects=$(git rev-parse --path-format=absolute --git-path objects) &&
+git init -q --template= --object-format="$(git rev-parse --show-object-format)" "$work/raw" &&
+mkdir -p "$work/raw/.git/objects/info" && printf '%s\\n' "$objects" >"$work/raw/.git/objects/info/alternates" || exit
 copy_changed_files() {
-  GIT_INDEX_FILE="$work/index" git read-tree "$2" &&
+  git -C "$work/raw" read-tree "$2" &&
   git diff --name-only -z --no-renames --ignore-submodules=none --diff-filter="$3" "$base" "$head" >"$work/paths" &&
   mkdir "$work/$1" &&
-  GIT_ATTR_SOURCE="$no_attributes" GIT_INDEX_FILE="$work/index" git -c core.attributesFile=/dev/null -c core.autocrlf=false -c core.symlinks=false \\
+  git -C "$work/raw" --attr-source="$no_attributes" -c core.attributesFile=/dev/null -c core.autocrlf=false -c core.symlinks=false \\
     checkout-index -z --stdin --prefix="$work/$1/" <"$work/paths"
 }
 mark_submodules() {
