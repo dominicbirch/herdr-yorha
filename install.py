@@ -129,7 +129,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
     for mod in ("yorha-side", "yorha-pane", "yorha-tabs"):
         shutil.copyfile(board / "names.js", mods / mod / "names.js")
-    for name in ("drop.js", "companion-tabs.js"):
+    for name in ("drop.js", "companion-tabs.js", "hierarchy.js"):
         shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
     tools = stage / "yorha-tools"
     tools.mkdir()
@@ -153,6 +153,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     settings = json.loads(existing.read_text()) if existing.exists() else {}
     programs = settings.setdefault("programs", {})
     for key, label, icon in (("2b", "2B", "mods/yorha/companion.svg"),
+                             ("pair-chat", "Pair chat", "icons/agent.svg"),
                              ("qwen", "Qwen", "icons/agent.svg"), ("kimi", "Kimi", "icons/agent.svg")):
         programs.setdefault(key, {"name": label, "icon": icon, "tint": True})
     if companion_icon:

@@ -184,12 +184,13 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 22 Dec 2026
+**Updated:** 28 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 28 Dec 2026 — Showed child agents under the terminal that started them and opened Pair chat as desktop panes.
 - 22 Dec 2026 — Added the optional Pair chat button and its prerequisites.
 - 20 Dec 2026 — Added Qwen thinking budgets, text requests without project notes and optional verified 2B registration for work profiles.
 - 19 Dec 2026 — Added a tab-scoped browser MCP adapter for agent clients.

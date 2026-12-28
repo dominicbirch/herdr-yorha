@@ -29,6 +29,10 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 | Ctrl+Shift+P | Command palette |
 | Ctrl+Shift+K | Space and session picker |
 
+## See which agent started another
+
+In **Terminals**, a terminal started with `hc run` from another terminal sits under the one that started it, in both the Spaces and Agents lists. Click a child to open it. Panes started by another pane in the same tab are listed under that tab. A child with its own tab moves under its parent's tab when both are in the same space. Tabs you open yourself, and tabs an agent opens with `herdr-app do`, have no recorded parent and stay at the top level.
+
 ## Move live terminals between spaces
 
 In **Terminals**, drag a tab onto a space in the sidebar to move the entire tab, including splits. Drag a terminal by its header to take just that pane into a new tab. You can drop onto a folded sidebar icon too. Release on blank space to cancel. Dragging along the tab strip still reorders tabs.
@@ -70,7 +74,7 @@ For a running local session, YoRHa also updates the saved [Codex thread](https:/
 
 **Pair** opens Codex and Claude Code side by side, or in two tabs when the window is narrow. They are separate sessions and cannot see each other.
 
-**Pair chat** puts you, one Codex and one Claude Code in a shared conversation for the current folder, using [herdr-chat](https://github.com/weicheng-hsu/herdr-chat) at medium effort. Install the separate `herdr` terminal app and `herdr-chat` first, both in `~/.local/bin`, and run `herdr-chat doctor` from an empty `herdr` tab. The button opens a nested `herdr` session named after the folder. Clicking it again while the chat is running reopens the same conversation. Let it finish starting before clicking again. Type `/exit` in the chat to end it. Closing the tab without `/exit` leaves both agents running. A plain message goes to both agents and uses both accounts. Use `/ask codex` or `/ask claude` to address one. The nested agents do not appear on the Agents board.
+**Pair chat** puts you, one Codex and one Claude Code in a shared conversation for the current folder, using [herdr-chat](https://github.com/weicheng-hsu/herdr-chat) at medium effort. Install the separate `herdr` terminal app and `herdr-chat` first, both in `~/.local/bin`, and run `herdr-chat doctor` from an empty `herdr` tab. Codex and Claude Code open side by side above the chat, as normal Herdr panes with their own status, and sit under **Pair chat** in the sidebar. A `herdr` session named after the folder runs them without a window of its own. Clicking the button again while the chat is running reopens the same conversation. Let it finish starting before clicking again. The newest tab takes over, so close the older one. Type `/exit` in the chat to end it. Closing the tab without `/exit` leaves both agents running, and closing one agent's pane only hides it until you reopen the chat. A plain message goes to both agents and uses both accounts. Use `/ask codex` or `/ask claude` to address one. In these panes Ctrl+B belongs to `herdr`: press it twice to send it to the agent, or Ctrl+B then Q to detach.
 
 ## On call
 
