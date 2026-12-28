@@ -14,17 +14,19 @@ export function addStats(stats, numstat) {
 }
 
 export async function findBranchBase(git) {
-  const remoteDefault = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
-  const candidates = [remoteDefault.stdout.trim(), "origin/main", "origin/master", "main", "master"].filter(Boolean);
-  for (const ref of candidates) {
-    const mergeBase = await git(["merge-base", ref, "HEAD"]);
-    if (mergeBase.code === 0) return { ref, commit: mergeBase.stdout.trim() };
+  const head = (await gitOutput(git, ["rev-parse", "--verify", "HEAD"])).trim();
+  const remoteDefault = (await git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])).stdout.trim();
+  // Full names, because a tag called main would win over the branch.
+  const candidates = [remoteDefault, "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+  for (const ref of candidates.filter(Boolean)) {
+    const mergeBase = await git(["merge-base", ref, head]);
+    if (mergeBase.code === 0) return { ref: ref.replace(/^refs\/(remotes|heads)\//, ""), commit: mergeBase.stdout.trim(), head };
   }
   throw new Error("No main or master branch shares history with this branch");
 }
 
-export async function committedChanges(git, base) {
-  const range = [base.commit, "HEAD"], stats = {};
+export async function committedChanges(git, { commit, head }) {
+  const range = [commit, head], stats = {};
   const fields = (await gitOutput(git, ["diff", "--name-status", "-z", "--no-renames", ...range])).split("\0");
   addStats(stats, await gitOutput(git, ["diff", "--numstat", "-z", "--no-renames", ...range]));
   const files = [];

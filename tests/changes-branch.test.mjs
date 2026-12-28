@@ -37,10 +37,11 @@ test("a branch is compared with where it left main, ignoring uncommitted edits",
   commit({ "main-only.txt": "later\n" });
   run("branch", "-f", "main", "HEAD");
   run("switch", "-q", "feature");
-  writeFileSync(join(folder, "kept.txt"), "uncommitted\n");
 
   const base = await findBranchBase(git);
-  assert.deepEqual(base, { ref: "main", commit: start });
+  assert.deepEqual(base, { ref: "main", commit: start, head: run("rev-parse", "HEAD") });
+  commit({ "later.txt": "after the comparison was resolved\n" });
+  writeFileSync(join(folder, "kept.txt"), "uncommitted\n");
   assert.deepEqual(await committedChanges(git, base), [
     { path: "gone.txt", status: "D", fresh: false, add: 0, del: 1, binary: false },
     { path: "kept.txt", status: "M", fresh: false, add: 1, del: 0, binary: false },
@@ -53,6 +54,15 @@ test("the remote's default branch is preferred over a local main", async t => {
   run("update-ref", "refs/remotes/origin/trunk", "HEAD");
   run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
   assert.equal((await findBranchBase(git)).ref, "origin/trunk");
+});
+
+test("a tag named main does not stand in for the branch", async t => {
+  const { run, commit, git } = repository(t, "main");
+  const start = run("rev-parse", "HEAD");
+  run("switch", "-qc", "feature");
+  commit({ "new.txt": "a\n" });
+  run("tag", "main");
+  assert.equal((await findBranchBase(git)).commit, start);
 });
 
 test("a repository without a main or master branch explains why nothing is shown", async t => {
