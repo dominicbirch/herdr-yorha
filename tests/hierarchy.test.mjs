@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { tabLeadPanes, tabTree } from "../mods/yorha-side/hierarchy.js";
+import { terminalTree } from "../mods/yorha-side/hierarchy.js";
 
 const live = (address, parent = null, extra = {}) => ({ address, parent, state: "live", ...extra });
 const outline = rows => rows.map(({ depth, tab, child }) => [depth, tab?.id ?? child.address]);
-const tree = (tabs, panes, terminals) => outline(tabTree(tabs, panes, terminals));
+const tree = (tabs, panes, terminals) => outline(terminalTree(panes, terminals).rowsFor(tabs));
 
 test("terminals started without a tab sit under the tab that started them", () => {
   const terminals = [live("t1"), live("t2", "t1"), live("t3", "t2"), live("t4", "t1", { state: "finished" })];
@@ -41,7 +41,7 @@ test("a live helper stays visible when the one that started it has finished", ()
 test("a tab is represented by the terminal that started the others", () => {
   const terminals = [live("chat"), live("codex", "chat"), live("other")];
   const panes = [{ terminal: "codex", tab: "pair" }, { terminal: "chat", tab: "pair" }, { terminal: "other", tab: "solo" }, { terminal: null, tab: "mod" }];
-  assert.deepEqual(tabLeadPanes(panes, terminals).map(p => p.terminal), ["chat", "other", null]);
+  assert.deepEqual(terminalTree(panes, terminals).leadPanes.map(p => p.terminal), ["chat", "other", null]);
 });
 
 test("mod panes and terminals on other machines are not mistaken for each other", () => {

@@ -62,7 +62,7 @@
 +import { companionTabIds, tabLeads } from "./companion-tabs.js";
 +import { SpaceDrop } from "./drop.js";
 +import { appIcon, childStatus, mark } from "./agents.js";
-+import { tabLeadPanes, tabTree } from "./hierarchy.js";
++import { terminalTree } from "./hierarchy.js";
  import { v_flex, h_flex } from "gpui-base";
 -import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 +import { agents, spaces, machines, panes, terminals, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
@@ -86,12 +86,14 @@
 +    openOverlay({ mod: "yorha-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
    }
 
-@@ -412,7 +423,28 @@
+@@ -412,7 +423,30 @@
      const rows = this.ordered(sp, ms);
      const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
 +    const visiblePanes = collapsed ? [] : panes();
 +    const allTerminals = collapsed ? [] : terminals();
-+    const leads = tabLeads(tabLeadPanes(visiblePanes, allTerminals));
++    const tree = terminalTree(visiblePanes, allTerminals);
++    const leads = tabLeads(tree.leadPanes);
++    const agentAt = new Map(collapsed ? [] : agents().map(agent => [agent.address, agent]));
 +    const companions = companionTabIds(allTerminals, visiblePanes);
      const draw = r => {
        const fill = markFill(t, colors[r.w.id]);
@@ -100,9 +102,9 @@
 +      const row = this.row(r, t, fill, fromIndex, sp);
 +      const tabs = r.w.tabs.filter(tab => !tab.settled);
 +      if (!tabs.length) return row;
-+      return v_flex().flex_none().child(row).children(tabTree(tabs, visiblePanes, allTerminals).map(({ depth, tab, child, pane }) => {
++      return v_flex().flex_none().child(row).children(tree.rowsFor(tabs).map(({ depth, tab, child, pane: childPane }) => {
 +        const indent = 28 + 16 * depth;
-+        if (child) return this.childRow(t, child, pane, indent);
++        if (child) return this.childRow(t, child, childPane, agentAt.get(child.address), indent);
 +        const pane = leads.get(tab.id);
 +        const program = pane?.program;
 +        const companion = companions.has(tab.id);
@@ -116,7 +118,7 @@
 +      }));
      };
      // Where the active space's row lands among the children this returns: the list scrolls by its direct
-@@ -467,10 +499,10 @@
+@@ -467,10 +501,10 @@
                .child(repair?.busy ? "Connecting…" : "Connect"))))
            .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
 -            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
@@ -129,17 +131,16 @@
 +        .on_click(() => openNewSpace(m))
          .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
            .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-@@ -569,4 +601,5 @@
+@@ -569,4 +603,5 @@
        })
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))
        .child(
          h_flex()
-@@ -582,4 +615,15 @@
+@@ -582,4 +617,14 @@
    }
 
-+  childRow(t, child, pane, indent) {
-+    const agent = agents().find(a => a.address === child.address);
++  childRow(t, child, pane, agent, indent) {
 +    const label = pane?.name || child.name || child.template || child.program?.name || child.address;
 +    return h_flex().id(`space-child-${child.address}`).h(26).pl(indent).pr(8).gap(6).rounded(5).items_center()
 +      .hover(el => el.bg(t.hover)).cursor_pointer().accessibility_label(`Open ${label}`)
@@ -151,7 +152,7 @@
 +
    compact({ w }, t, fill) {
      const emoji = EMOJI.exec(w.name)?.[0];
-@@ -596,4 +640,5 @@
+@@ -596,4 +641,5 @@
        .on_click(() => run("space.select", { id: w.id }))
        .on_mouse_down("right", () => this.menu(w))
 +      .map(el => this.drop.target(el, w, t))

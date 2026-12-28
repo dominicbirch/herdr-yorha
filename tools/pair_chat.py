@@ -21,12 +21,18 @@ MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
 LAYOUT_ATTEMPTS = 5
 STATUS_URGENCY = ("blocked", "working", "done", "idle")
+# Herdr exits with 1 for these too, so only its message separates them from failures.
+EXPECTED_ENDINGS = ("terminal attach taken over", "server is shutting down", "terminal attach ended", " exited")
 REPORTED_APPS = {"claude": "claude-code"}
 
 
 class LayoutConflict(RuntimeError):
     def __init__(self):
         super().__init__("The desktop layout kept changing. Open Pair chat again.")
+
+
+class MembersNotShown(RuntimeError):
+    pass
 
 
 def session_name(folder):
@@ -86,30 +92,45 @@ class Session:
         return workspace["root_pane"]
 
     def attach(self, terminal, status):
-        stopped = threading.Event()
-        reporter = threading.Thread(target=self.report_status, args=(status, stopped))
+        stopped, failures = threading.Event(), []
+        viewer = sp.Popen(self.command("terminal", "attach", terminal, "--takeover"), env=self.env, cwd=self.folder,
+                          stderr=sp.PIPE, text=True)
+
+        def report():
+            try:
+                self.report_status(status, stopped)
+            except MembersNotShown as error:
+                failures.append(error)
+                viewer.terminate()
+
+        reporter = threading.Thread(target=report)
         reporter.start()
         try:
-            ended = sp.run(self.command("terminal", "attach", terminal, "--takeover"), env=self.env, cwd=self.folder,
-                           stderr=sp.PIPE, text=True)
+            _, message = viewer.communicate()
         finally:
             stopped.set()
             reporter.join()
-        # Takeovers and shutdowns also exit with 1, so only the message tells them apart.
-        if "attach failed" in ended.stderr or (ended.returncode and not ended.stderr):
-            raise RuntimeError(ended.stderr.strip() or f"Herdr stopped with code {ended.returncode}")
+        if failures:
+            raise failures[0]
+        if viewer.returncode and not any(ending in message for ending in EXPECTED_ENDINGS):
+            raise RuntimeError(message.strip() or f"Herdr stopped with code {viewer.returncode}")
 
     def report_status(self, status, stopped):
         shown = None
-        while not stopped.is_set():
-            # The session may be stopping, or the layout changing. The next poll tries again.
-            with contextlib.suppress(OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError):
-                report = status(self.agents())
-                if report != shown:
-                    write_status(report or "state=clear")
-                    shown = report
-            stopped.wait(STATUS_POLL_SECONDS)
-        write_status("state=clear")
+        try:
+            while not stopped.is_set():
+                try:
+                    report = status(self.agents())
+                    if report != shown:
+                        write_status(report or "state=clear")
+                        shown = report
+                except MembersNotShown:
+                    raise
+                except (OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError):
+                    pass  # The session may be stopping. The next poll tries again.
+                stopped.wait(STATUS_POLL_SECONDS)
+        finally:
+            write_status("state=clear")
 
     def stop_if_finished(self):
         if self.is_running() and not self.agents():
@@ -202,10 +223,10 @@ def show_members(terminals):
                              capture_output=True, text=True, timeout=30, check=True)
             members.append(json.loads(started.stdout)["address"])
         add_to_layout(chat, members)
-    except BaseException:
+    except (OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError) as error:
         for member in members:
             sp.run(["hc", "kill", member], capture_output=True, timeout=30)
-        raise
+        raise MembersNotShown(f"The agents are running, but their panes could not be added. Open Pair chat again. ({error})") from error
 
 
 def open_group():
@@ -217,8 +238,12 @@ def open_group():
         session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
         session.start()
     agents = session.agents()
-    chat = agents[0] if agents else session.open_chat()
-    session.attach(session.terminals(chat)[0], show_members_when_ready(session, chat, reopened=bool(agents)))
+    # Pane numbers only grow, so agents started by hand in this session come after the chat's own.
+    chat = min(agents, key=pane_number) if agents else session.open_chat()
+    coordinator = session.terminals(chat)[0]
+    if coordinator in {agent["terminal_id"] for agent in agents}:
+        raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
+    session.attach(coordinator, show_members_when_ready(session, chat, reopened=bool(agents)))
     session.stop_if_finished()
 
 
@@ -232,7 +257,7 @@ def show_members_when_ready(session, chat, reopened):
             if len(members) == MEMBER_COUNT or reopened:
                 show_members(members)
                 shown = True
-        return group_status(agents)
+        return group_status([agent for agent in agents if agent["tab_id"] == chat["tab_id"]])
     return status
 
 

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -46,12 +47,35 @@ class PairChatTest(unittest.TestCase):
         return {"pane_id": f"w1:p{number}", "terminal_id": f"term{number}", "tab_id": tab}
 
     def test_reopening_shows_only_the_chats_own_terminals(self):
-        agents = [{"workspace_id": "w1", "tab_id": "w1:t1", "agent_status": "idle"}]
+        agents = [{**self.pane(20, "w1:t2"), "workspace_id": "w1", "agent_status": "blocked"},
+                  {**self.pane(2), "workspace_id": "w1", "agent_status": "idle"}]
         panes = [self.pane(10), self.pane(3), self.pane(4, "w1:t2"), self.pane(2), self.pane(1)]
         terminal, open_chat, show_members = self.open_group([panes, panes, panes], agents)
         open_chat.assert_not_called()
         self.assertEqual(terminal, "term1")
         show_members.assert_called_once_with(["term2", "term3"])
+
+    def test_an_agent_is_never_shown_as_the_chat(self):
+        agents = [{**self.pane(number), "workspace_id": "w1", "agent_status": "idle"} for number in (2, 3)]
+        with self.assertRaisesRegex(RuntimeError, "herdr session stop pair-"):
+            self.open_group([[self.pane(2), self.pane(3)]], agents)
+
+    def test_group_status_ignores_agents_outside_the_chats_tab(self):
+        chat, session = {"workspace_id": "w1", "tab_id": "w1:t1"}, Mock()
+        session.terminals.return_value = ["term1"]
+        status = pair_chat.show_members_when_ready(session, chat, reopened=False)
+        agents = [{"tab_id": "w1:t1", "agent_status": "idle"}, {"tab_id": "w1:t2", "agent_status": "blocked"}]
+        self.assertEqual(status(agents), "state=idle:app=pair-chat")
+
+    def test_failing_to_show_the_agents_ends_the_view_with_the_reason(self):
+        session, status = pair_chat.Session(Path("/work")), Mock(side_effect=pair_chat.MembersNotShown("Layout too large"))
+        ended = threading.Event()
+        viewer = Mock(returncode=0, terminate=Mock(side_effect=ended.set))
+        viewer.communicate.side_effect = lambda: ended.wait(5) and (None, "")
+        with (patch.object(pair_chat.sp, "Popen", return_value=viewer), patch.object(session, "agents", return_value=[]),
+              patch.object(pair_chat, "write_status"), self.assertRaisesRegex(pair_chat.MembersNotShown, "Layout too large")):
+            session.attach("term", status)
+        status.assert_called_once()
 
     def test_members_that_start_late_still_join_the_chat(self):
         chat, codex, claude = self.pane(1), self.pane(2), self.pane(3)
@@ -71,15 +95,19 @@ class PairChatTest(unittest.TestCase):
         self.assertEqual(core.call_count, 3)
         attach.assert_called_once()
 
-    def test_only_a_failed_attachment_is_an_error(self):
+    def test_only_an_unexpected_end_of_the_view_is_an_error(self):
         session = pair_chat.Session(Path("/work"))
         def attach(message):
-            with patch.object(pair_chat.sp, "run", return_value=Mock(returncode=1, stderr=message)), patch.object(session, "report_status"):
+            viewer = Mock(returncode=1, communicate=Mock(return_value=(None, message)))
+            with patch.object(pair_chat.sp, "Popen", return_value=viewer), patch.object(session, "report_status"):
                 session.attach("term", Mock())
-        attach("herdr: server shut down: terminal attach taken over\n")
-        attach("herdr: server shut down: server is shutting down\n")
-        with self.assertRaisesRegex(RuntimeError, "term not found"):
-            attach("herdr: server shut down: terminal attach failed: terminal term not found\n")
+        for ending in ("terminal attach taken over", "server is shutting down", "terminal term exited",
+                       "terminal attach ended: terminal term not found"):
+            attach(f"herdr: server shut down: {ending}\n")
+        for failure in ("herdr: server shut down: terminal attach failed: terminal term not found",
+                        "Error: failed to connect to server: No such file or directory"):
+            with self.assertRaisesRegex(RuntimeError, failure):
+                attach(failure)
 
     def test_a_recovery_label_failure_leaves_the_saved_layout_alone(self):
         root = {"id": "tab", "type": "row", "children": [{"id": "p1", "type": "block", "content": {"terminal": "t1"}}]}
