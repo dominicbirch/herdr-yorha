@@ -98,7 +98,7 @@ class CodexApp:
         if self.thread is None:
             self.connect()
         if self.app == "linear":
-            return self.linear_issues(query, limit)
+            return self.linear_issues(query.strip(), limit)
         return self.call_app("slack.slack_search_channels", {**args, "limit": limit})
 
     def call_app(self, upstream, args):
@@ -123,15 +123,13 @@ class CodexApp:
         if upstream not in tools:
             raise ValueError("Linear isn't available in Codex, or its tools were renamed.")
         choice = tools[upstream]["inputSchema"]["properties"].get("link_id")
-        if choice is None:
-            return {}
         listed = tools[upstream].get("_meta", {}).get("link_accounts")
-        if listed is None:
+        if listed is None and choice:
             accounts = choice["description"]
             listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
-        if len(listed) != 1:
+        if listed is not None and len(listed) != 1:
             raise ValueError(f"Codex has {len(listed)} Linear connections. Keep only the one to search in ChatGPT, then try again.")
-        return {"link_id": listed[0]["link_id"]}
+        return {"link_id": listed[0]["link_id"]} if choice else {}
 
 
 TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "search"),

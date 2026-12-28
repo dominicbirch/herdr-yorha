@@ -27,14 +27,15 @@ class AccountMcpTest(unittest.TestCase):
             "server": "codex_apps", "threadId": "test", "tool": "slack.slack_search_channels",
             "arguments": {"keywords": ["fixture"], "limit": 10}})
 
-    def linear(self, *links, expired=False, structured=True, account_metadata=False):
+    def linear(self, *links, expired=False, structured=True, account_metadata=False, selectable=True):
         found = {"results": [{"identifier": "P-PLAT-1", "type": "Project"},
                              *({"identifier": f"PLAT-{n}", "type": "Issue"} for n in range(5))]}
         accounts = "Choose an account.\n" + json.dumps([{"link_id": link} for link in links]) + "\n"
         properties = {"link_id": {"type": "string", "description": accounts}} if links else {}
         definition = {"inputSchema": {"properties": properties}}
         if account_metadata:
-            properties["link_id"] = {"type": "string"}
+            properties = {"link_id": {"type": "string"}} if selectable else {}
+            definition["inputSchema"]["properties"] = properties
             definition["_meta"] = {"link_accounts": [{"link_id": link} for link in links]}
         tools = {name: definition for name in ("linear.SearchEntities", "linear.ListIssues")}
         app = CodexApp("linear", None)
@@ -74,6 +75,17 @@ class AccountMcpTest(unittest.TestCase):
         self.assertEqual(self.calls[0][1]["link_id"], "link")
         with self.assertRaisesRegex(ValueError, "2 Linear connections"):
             self.linear("work", "personal", account_metadata=True).call("list_issues", {"query": "fixture"})
+
+    def test_several_linear_accounts_are_ambiguous_even_when_none_can_be_chosen(self):
+        app = self.linear("work", "personal", account_metadata=True, selectable=False)
+        with self.assertRaisesRegex(ValueError, "2 Linear connections"):
+            app.call("list_issues", {"query": "fixture"})
+        self.linear("work", account_metadata=True, selectable=False).call("list_issues", {"query": "fixture"})
+        self.assertNotIn("link_id", self.calls[0][1])
+
+    def test_blank_linear_query_lists_recent_issues(self):
+        self.linear("link").call("list_issues", {"query": "  "})
+        self.assertEqual(self.calls[0][0], "linear.ListIssues")
 
     def test_linear_search_is_refused_when_its_results_cannot_be_filtered(self):
         with self.assertRaisesRegex(ValueError, "couldn't be limited to issues"):
