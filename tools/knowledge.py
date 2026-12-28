@@ -10,28 +10,30 @@ RULE_FILES = ["STANDARDS.md", "skills/coding-standards/SKILL.md",
               "scripts/comment_lines.py", "scripts/legacy_comment_rules.py"]
 
 
-def local_voice():
-    root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+def communication_preferences():
+    path = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "engineering-plugins/config.toml"
     try:
         import tomllib
-        with (root / "engineering-plugins/config.toml").open("rb") as file:
-            settings = tomllib.load(file).get("communication", {})
+        saved = tomllib.loads(path.read_text(encoding="utf-8")).get("communication", {})
     except (ImportError, OSError, ValueError):
-        settings = {}
-    if not isinstance(settings, dict):
-        settings = {}
+        saved = {}
+    if not isinstance(saved, dict):
+        saved = {}
+    chosen = {key: os.getenv("ENGINEERING_OUTPUT_" + key.upper()) or saved.get(key)
+              for key in ("theme", "art", "intensity", "profanity")}
+    return {key: value for key, value in chosen.items() if isinstance(value, str)}
 
-    def preference(key, default):
-        return os.getenv("ENGINEERING_OUTPUT_" + key.upper()) or settings.get(key, default)
 
-    if preference("theme", "") != "nier-automata":
+def local_voice():
+    preferences = communication_preferences()
+    if preferences.get("theme") != "nier-automata":
         return ""
     voice = ("For casual replies only, use 2B's concise, quietly warm NieR field voice. Lead with facts. "
              "An occasional dry Pod 042 aside is fictional, never evidence. Honour requests for another style. "
              "Keep serious, external, exact and structured output plain.")
-    if preference("intensity", "lively") == "subtle":
+    if preferences.get("intensity") == "subtle":
         return voice
-    art = preference("art", "unicode")
+    art = preferences.get("art", "unicode")
     if art == "unicode":
         return voice + " Occasionally react as 2B ( ▰_▰ )ゞ or Emil (●ᗜ●)✧."
     if art == "ascii":
@@ -179,10 +181,7 @@ def resources(folder, config, mounts, project="/workspace"):
 
     count = configured_guides(config, mounts, skills)
     if "output-theme" in skills:
-        source = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "engineering-plugins/config.toml"
-        preferences = settings(source).get("communication", {})
-        lines = [f"{key} = {json.dumps(preferences[key])}" for key in ("theme", "art", "intensity", "profanity")
-                 if isinstance(preferences.get(key), str)]
+        lines = [f"{key} = {json.dumps(value)}" for key, value in communication_preferences().items()]
         if lines:
             theme = config / "communication.toml"
             theme.write_text("[communication]\n" + "\n".join(lines) + "\n")

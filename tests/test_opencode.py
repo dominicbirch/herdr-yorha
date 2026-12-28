@@ -55,6 +55,19 @@ class OpenCodeTest(unittest.TestCase):
             self.assertNotIn("omit this", instructions)
             self.assertNotIn(str(config.parent), str(mounts))
 
+    def test_session_overrides_reach_an_installed_theme_skill(self):
+        self.use_nier_voice()
+        skill = self.folder / "output-theme"
+        skill.mkdir()
+        (skill / "SKILL.md").write_text("theme")
+        session = self.folder / "session"
+        session.mkdir()
+        with (patch.object(knowledge, "installed_skills", return_value={"output-theme": skill}),
+              patch.dict(os.environ, ENGINEERING_OUTPUT_THEME="plain", ENGINEERING_OUTPUT_ART="off")):
+            instructions, _, _ = knowledge.resources(self.project, session, [])
+        self.assertNotIn("2B", instructions)
+        self.assertEqual((session / "communication.toml").read_text(), '[communication]\ntheme = "plain"\nart = "off"\n')
+
     def test_ac3_local_voice_respects_plain_ascii_and_art_off(self):
         self.use_nier_voice()
         with patch.dict(os.environ, ENGINEERING_OUTPUT_THEME="plain"):
