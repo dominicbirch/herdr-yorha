@@ -18,9 +18,11 @@ def result(value):
     return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
 
 
+LINEAR_QUERY_LENGTH = 200
 ACCOUNT_TOOLS = {
     "linear": tool("list_issues", "List Linear issues, optionally filtered by a search query.",
-                   {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
+                   {"query": {"type": "string", "maxLength": LINEAR_QUERY_LENGTH},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
     "slack": tool("search_channels", "Search Slack channels by keyword.",
                   {"keywords": {"type": "array", "items": {"type": "string"}, "minItems": 1},
                    "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["keywords"]),
@@ -90,10 +92,13 @@ class CodexApp:
         limit = args.get("limit", 10)
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Choose a limit between 1 and 20.")
+        query = args.get("query", "")
+        if not isinstance(query, str) or len(query) > LINEAR_QUERY_LENGTH:
+            raise ValueError(f"Supply a query of at most {LINEAR_QUERY_LENGTH} characters.")
         if self.thread is None:
             self.connect()
         if self.app == "linear":
-            return self.linear_issues(args.get("query"), limit)
+            return self.linear_issues(query, limit)
         return self.call_app("slack.slack_search_channels", {**args, "limit": limit})
 
     def call_app(self, upstream, args):
@@ -120,9 +125,10 @@ class CodexApp:
         choice = tools[upstream]["inputSchema"]["properties"].get("link_id")
         if choice is None:
             return {}
-        # Codex lists the accounts only as JSON inside this description.
-        accounts = choice["description"]
-        listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
+        listed = tools[upstream].get("_meta", {}).get("link_accounts")
+        if listed is None:
+            accounts = choice["description"]
+            listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
         if len(listed) != 1:
             raise ValueError(f"Codex has {len(listed)} Linear connections. Keep only the one to search in ChatGPT, then try again.")
         return {"link_id": listed[0]["link_id"]}
@@ -138,9 +144,11 @@ def needs_reconnection(response):
 
 
 def first_issues(response, limit):
-    found = response.get("structuredContent")
-    if response.get("isError") or not found:
+    if response.get("isError"):
         return response
+    found = response.get("structuredContent")
+    if not found:
+        raise ValueError("Linear's results couldn't be limited to issues. Try again without a query.")
     # Linear resolves an exact project or initiative identifier even when asked for issues.
     issues = [entity for entity in found["results"] if entity["type"] == "Issue"]
     found = {**found, "results": issues[:limit]}

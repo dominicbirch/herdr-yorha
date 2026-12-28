@@ -27,12 +27,16 @@ class AccountMcpTest(unittest.TestCase):
             "server": "codex_apps", "threadId": "test", "tool": "slack.slack_search_channels",
             "arguments": {"keywords": ["fixture"], "limit": 10}})
 
-    def linear(self, *links, expired=False):
+    def linear(self, *links, expired=False, structured=True, account_metadata=False):
         found = {"results": [{"identifier": "P-PLAT-1", "type": "Project"},
                              *({"identifier": f"PLAT-{n}", "type": "Issue"} for n in range(5))]}
         accounts = "Choose an account.\n" + json.dumps([{"link_id": link} for link in links]) + "\n"
         properties = {"link_id": {"type": "string", "description": accounts}} if links else {}
-        tools = {name: {"inputSchema": {"properties": properties}} for name in ("linear.SearchEntities", "linear.ListIssues")}
+        definition = {"inputSchema": {"properties": properties}}
+        if account_metadata:
+            properties["link_id"] = {"type": "string"}
+            definition["_meta"] = {"link_accounts": [{"link_id": link} for link in links]}
+        tools = {name: definition for name in ("linear.SearchEntities", "linear.ListIssues")}
         app = CodexApp("linear", None)
         app.thread = "test"
         self.calls = []
@@ -45,7 +49,7 @@ class AccountMcpTest(unittest.TestCase):
             if expired:
                 return {"content": [{"type": "text", "text": "Reconnect the app."}], "isError": True,
                         "_meta": {"_codex_apps": {"connector_auth_failure": {"is_auth_failure": True}}}}
-            return {"content": [{"type": "text", "text": "Found P-PLAT-1 and 5 issues"}], "structuredContent": found, "isError": False}
+            return {"content": [{"type": "text", "text": "Found P-PLAT-1 and 5 issues"}], "structuredContent": found if structured else None, "isError": False}
 
         app.request = request
         return app
@@ -64,6 +68,22 @@ class AccountMcpTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "2 Linear connections"):
             self.linear("work", "personal").call("list_issues", {"query": "fixture"})
         self.assertEqual(self.calls, [])
+
+    def test_linear_accounts_are_read_from_the_tool_metadata_when_present(self):
+        self.linear("link", account_metadata=True).call("list_issues", {"query": "fixture"})
+        self.assertEqual(self.calls[0][1]["link_id"], "link")
+        with self.assertRaisesRegex(ValueError, "2 Linear connections"):
+            self.linear("work", "personal", account_metadata=True).call("list_issues", {"query": "fixture"})
+
+    def test_linear_search_is_refused_when_its_results_cannot_be_filtered(self):
+        with self.assertRaisesRegex(ValueError, "couldn't be limited to issues"):
+            self.linear("link", structured=False).call("list_issues", {"query": "fixture"})
+
+    def test_linear_rejects_queries_its_search_does_not_accept(self):
+        for query in (False, 7, "x" * 201):
+            with self.subTest(query=query), self.assertRaisesRegex(ValueError, "at most 200 characters"):
+                self.linear("link").call("list_issues", {"query": query})
+            self.assertEqual(self.calls, [])
 
     def test_expired_linear_account_asks_for_a_reconnection(self):
         with self.assertRaisesRegex(ValueError, "Reconnect Linear in ChatGPT"):
