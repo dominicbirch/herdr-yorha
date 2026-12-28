@@ -10,7 +10,7 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from browser import attach, browser, preview, show, terminal_browser
+from browser import attach, browser, preview, show, state_page, terminal_browser
 from host_mcp import choose_servers, server_catalog
 from harness import DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT, available, opencode, pi
 from cleanup import cleanup
@@ -166,6 +166,7 @@ def main():
     for name in ["tabs", "action"]:
         commands.add_parser(name).add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("cleanup").add_argument("--list", action="store_true")
+    commands.add_parser("state")
     commands.add_parser("mcp-servers")
     commands.add_parser("harnesses")
     local = argparse.ArgumentParser(add_help=False)
@@ -240,6 +241,8 @@ def main():
         show(args.page)
     elif args.command == "pane":
         browser("pane", [args.page])
+    elif args.command == "state":
+        browser("pane", [state_page()])
     elif args.command in {"tabs", "action"}:
         browser(args.command, args.args)
     elif args.command == "memory":

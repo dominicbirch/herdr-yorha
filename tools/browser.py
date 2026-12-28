@@ -29,6 +29,13 @@ def target(value):
     return str(path)
 
 
+def state_page():
+    page = Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b/coding-jobs.html"
+    if not page.is_file():
+        raise ValueError("2B has not written her state page. Check yorha-slack-agent.service.")
+    return str(page)
+
+
 def local_tab(current):
     for space in json.loads(subprocess.check_output(["herdr-app", "ls"]))["spaces"]:
         if space["machine"]:

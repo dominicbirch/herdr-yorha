@@ -145,6 +145,15 @@ class ToolTest(unittest.TestCase):
             with self.assertRaises((ValueError, OSError)):
                 browser.target(invalid)
 
+    def test_state_page_is_found_in_the_runtime_folder_or_explains_what_to_check(self):
+        with tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, XDG_RUNTIME_DIR=runtime):
+            with self.assertRaisesRegex(ValueError, "yorha-slack-agent"):
+                browser.state_page()
+            page = Path(runtime, "yorha-2b/coding-jobs.html")
+            page.parent.mkdir()
+            page.write_text("<title>2B</title>")
+            self.assertEqual(browser.state_page(), str(page))
+
     def test_agent_preview_only_targets_the_calling_local_pane(self):
         tab = {"terminals": [{"terminal": "t1", "pane": "p1"}]}
         data = {"spaces": [{"machine": "", "tabs": [tab]}]}

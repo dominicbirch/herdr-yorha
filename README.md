@@ -87,6 +87,10 @@ The work profile has an **On call…** menu for both providers.
 
 Keep official paging enabled, the machine awake and Herdr open. Ctrl+C stops the watcher. Investigations already launched remain in their tabs. The watcher makes read-only queries. Launched agents inherit your normal client permissions and are instructed to investigate read-only. You handle acknowledgement, communication, mitigation and resolution.
 
+## 2B's state
+
+Click the YoRHa mark at the top left to open 2B's coding jobs in a **2B state** tab. A second click returns to that tab. **What 2B is working on** in the command palette does the same, and `yorha state` opens it in the current terminal. The page comes from the local `yorha-slack-agent.service` (Duel).
+
 ## Browser and interactive visuals
 
 **Browser** opens [terminal-browser](https://github.com/zenbu-labs/terminal-browser) alongside the active local terminal, or in a local tab. Use Ctrl+L for the address bar and Ctrl+W to close a page. Ctrl-click a localhost URL or a local HTML file in a terminal to open it in a split. Other links keep the usual handler.

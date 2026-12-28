@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { choices, destination, startup } from "../mods/yorha/tasks.js";
+import { choices, destination, localTab, startup } from "../mods/yorha/tasks.js";
 import { localHarnesses, menuAgents } from "../mods/yorha/harnesses.js";
 
 test("per-machine start folder only reuses matching local spaces", () => {
@@ -122,6 +122,14 @@ test("start in the local Duel space even with no space or a remote one active", 
   assert.equal(cmd, "tab.new");
   assert.equal(args.space, "local");
   assert.equal(args.name, row.name);
+});
+
+test("an open tab is found by name in any local space, never on another machine", () => {
+  const remote = { id: "far", machine: "server", tabs: [{ id: "t1", name: "2B state" }] };
+  const other = { id: "a", machine: "", tabs: [{ id: "t2", name: "Browser" }] };
+  const here = { id: "b", machine: "", tabs: [{ id: "t3", name: "2B state" }] };
+  assert.equal(localTab([remote, other], "2B state"), undefined);
+  assert.equal(localTab([remote, other, here], "2B state"), "t3");
 });
 
 test("installed 2B is a local option and preserves the existing number keys", async () => {
