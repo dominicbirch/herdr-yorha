@@ -18,9 +18,11 @@ def result(value):
     return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
 
 
+LINEAR_QUERY_LENGTH = 200
 ACCOUNT_TOOLS = {
     "linear": tool("list_issues", "List Linear issues, optionally filtered by a search query.",
-                   {"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
+                   {"query": {"type": "string", "maxLength": LINEAR_QUERY_LENGTH},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
     "slack": tool("search_channels", "Search Slack channels by keyword.",
                   {"keywords": {"type": "array", "items": {"type": "string"}, "minItems": 1},
                    "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["keywords"]),
@@ -90,16 +92,67 @@ class CodexApp:
         limit = args.get("limit", 10)
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Choose a limit between 1 and 20.")
+        query = args.get("query", "")
+        if not isinstance(query, str) or len(query) > LINEAR_QUERY_LENGTH:
+            raise ValueError(f"Supply a query of at most {LINEAR_QUERY_LENGTH} characters.")
         if self.thread is None:
             self.connect()
-        upstream = "linear.list_issues" if self.app == "linear" else "slack.slack_search_channels"
+        if self.app == "linear":
+            return self.linear_issues(query.strip(), limit)
+        return self.call_app("slack.slack_search_channels", {**args, "limit": limit})
+
+    def call_app(self, upstream, args):
         response = self.request("mcpServer/tool/call", {"server": "codex_apps", "threadId": self.thread,
-                                "tool": upstream, "arguments": {**args, "limit": limit}})
+                                "tool": upstream, "arguments": args})
         return {key: value for key, value in response.items() if value is not None}
+
+    def linear_issues(self, query, limit):
+        if query:
+            upstream, args = "linear.SearchEntities", {"queries": [query], "entityType": "Issue"}
+        else:
+            upstream, args = "linear.ListIssues", {"view": {"type": "All"}, "orderBy": "updatedAt", "limit": limit}
+        response = self.call_app(upstream, {**args, **self.account_choice(upstream)})
+        if needs_reconnection(response):
+            raise ValueError("Reconnect Linear in ChatGPT, then try again.")
+        return first_issues(response, limit) if query else response
+
+    def account_choice(self, upstream):
+        servers = self.request("mcpServerStatus/list", {"serverName": "codex_apps", "threadId": self.thread,
+                                                        "detail": "toolsAndAuthOnly"})["data"]
+        tools = next((server["tools"] for server in servers if server["name"] == "codex_apps"), {})
+        if upstream not in tools:
+            raise ValueError("Linear isn't available in Codex, or its tools were renamed.")
+        choice = tools[upstream]["inputSchema"]["properties"].get("link_id")
+        listed = tools[upstream].get("_meta", {}).get("link_accounts")
+        if listed is None and choice:
+            accounts = choice["description"]
+            listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
+        if listed is not None and len(listed) != 1:
+            raise ValueError(f"Codex has {len(listed)} Linear connections. Keep only the one to search in ChatGPT, then try again.")
+        return {"link_id": listed[0]["link_id"]} if choice else {}
 
 
 TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "search"),
              "query_metrics": ("metrics", "query")}
+
+
+def needs_reconnection(response):
+    apps = response.get("_meta", {}).get("_codex_apps") or {}
+    failure = apps.get("connector_auth_failure") or {}
+    return bool(failure.get("is_auth_failure"))
+
+
+def first_issues(response, limit):
+    if response.get("isError"):
+        return response
+    found = response.get("structuredContent")
+    if not found:
+        raise ValueError("Linear's results couldn't be limited to issues. Try again without a query.")
+    # Linear resolves an exact project or initiative identifier even when asked for issues.
+    issues = [entity for entity in found["results"] if entity["type"] == "Issue"]
+    found = {**found, "results": issues[:limit]}
+    # Linear's own text still describes every result, so replace it.
+    return {**response, "content": [{"type": "text", "text": json.dumps(found, ensure_ascii=False)}], "structuredContent": found}
 
 
 class Datadog:
