@@ -16,7 +16,7 @@ HERDR = str(Path.home() / ".local/bin/herdr")
 CHAT = str(Path.home() / ".local/bin/herdr-chat")
 SERVER_START_SECONDS = 10
 LAYOUT_WAIT_SECONDS = 30
-CHAT_LABEL = "Pair chat"
+CHAT_AGENT_NAME = re.compile(r"gc-[a-z]+-[0-9a-f]+")  # Set by herdr-chat when it starts an agent.
 MEMBER_COUNT = 2
 MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
@@ -67,14 +67,15 @@ class Session:
     def panes(self):
         return self.call("pane", "list")["panes"]
 
-    def find_chat(self, agents):
-        agent_tabs = {agent["tab_id"] for agent in agents}
-        return next((pane for pane in self.panes() if pane.get("label") == CHAT_LABEL and pane["tab_id"] in agent_tabs), None)
+    def tab_panes(self, tab):
+        return sorted((pane for pane in self.panes() if pane["tab_id"] == tab), key=pane_number)
 
-    def members(self, chat):
-        """The members' terminals. herdr-chat opens them in the chat's tab before anyone can add a pane there."""
-        others = [pane for pane in self.panes() if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"]]
-        return [pane["terminal_id"] for pane in sorted(others, key=pane_number)[:MEMBER_COUNT]]
+    def find_chat(self, tab):
+        return self.tab_panes(tab)[0]  # herdr-chat splits its agents off the pane it runs in.
+
+    def new_members(self, chat):
+        """The agents' terminals, before Herdr recognises what runs in them."""
+        return [pane["terminal_id"] for pane in self.tab_panes(chat["tab_id"])[1:1 + MEMBER_COUNT]]
 
     def is_running(self):
         try:
@@ -93,11 +94,10 @@ class Session:
             time.sleep(0.2)
 
     def open_chat(self):
-        workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", CHAT_LABEL, "--focus")
-        chat = self.call("pane", "rename", workspace["root_pane"]["pane_id"], CHAT_LABEL)["pane"]
-        self.call("pane", "run", chat["pane_id"],
+        workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", "Pair chat", "--focus")
+        self.call("pane", "run", workspace["root_pane"]["pane_id"],
                   f"{CHAT} --effort medium && {HERDR} session stop {self.name}")
-        return chat
+        return workspace["root_pane"]
 
     def attach(self, terminal, status):
         stopped, failures = threading.Event(), []
@@ -246,20 +246,25 @@ def open_group():
         session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
         session.start()
     agents = session.agents()
-    chat = session.find_chat(agents) if agents else session.open_chat()
-    if not chat:
+    members = chat_agents(agents)
+    chat = session.find_chat(members[0]["tab_id"]) if members else session.open_chat()
+    if chat["terminal_id"] in {agent["terminal_id"] for agent in agents}:
         raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
-    members = session.members(chat) if agents else []
-    if members:
-        show_members(members)  # Before taking over the chat, so a failure leaves the previous view working.
-    session.attach(chat["terminal_id"], report_group(session, chat, members))
+    terminals = [member["terminal_id"] for member in members]
+    if terminals:
+        show_members(terminals)  # Before taking over the chat, so a failure leaves the previous view working.
+    session.attach(chat["terminal_id"], report_group(session, chat, terminals))
     session.stop_if_finished()
+
+
+def chat_agents(agents):
+    return sorted((agent for agent in agents if CHAT_AGENT_NAME.fullmatch(agent.get("name") or "")), key=pane_number)
 
 
 def report_group(session, chat, members):
     def status(agents):
         nonlocal members
-        if not members and len(started := session.members(chat)) == MEMBER_COUNT:
+        if not members and len(started := session.new_members(chat)) == MEMBER_COUNT:
             show_members(started)
             members = started
         return group_status([agent for agent in agents if agent["terminal_id"] in members])
