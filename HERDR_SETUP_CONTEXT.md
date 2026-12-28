@@ -50,7 +50,7 @@ Start in the source checkout. If it is absent, use an authorised source copy or 
 python3 -B doctor.py --project-root "$HOME/Projects"
 ```
 
-For a new host, supply a graphical Linux session with a working Vulkan graphics driver, Python 3.10 or later at `/usr/bin/python3`, Git at `/usr/bin/git`, GNU patch, Bash and curl. On Arch-based Linux the package names are `python git patch bash curl less`. The pager `less` lets you inspect downloaded scripts. Have the system package manager supply missing packages and the driver appropriate to the hardware.
+For a new host, supply a graphical Linux session with a working Vulkan graphics driver, Python 3.10 or later at `/usr/bin/python3`, Git at `/usr/bin/git` (2.41 or later for the Changes panel's Branch view), GNU patch, Bash and curl. On Arch-based Linux the package names are `python git patch bash curl less`. The pager `less` lets you inspect downloaded scripts. Have the system package manager supply missing packages and the driver appropriate to the hardware.
 
 `doctor.py` lists missing items and may exit 1 here because the desktop or target directory is still absent. Resolve those before the next check.
 
@@ -160,7 +160,7 @@ In a disposable home with stock Desktop 0.1.21 files, `~/Projects/sample` and `~
 
 ## Acceptance
 
-1. The second installer check is unchanged, all seven mods pass and the live status shows layout `yorha` with no errors. Verify the chosen space and a real checkout. Personal mode shows Agents, Checkouts and Terminals. Duel mode also shows My work and Reviews. Check those boards read-only without launching tasks.
+1. The second installer check is unchanged, all eight mods pass and the live status shows layout `yorha` with no errors. Verify the chosen space and a real checkout. Personal mode shows Agents, Checkouts and Terminals. Duel mode also shows My work and Reviews. Check those boards read-only without launching tasks.
 2. For browser access press Ctrl+Shift+6 in a local terminal. Run `yorha tabs` there and match the start page. Set `key` and `tab` to the first two values on the matching row. Run `yorha action "$key" "$tab" snapshot`, then `yorha action "$key" "$tab" done`. A visible page and readable controls prove the round trip.
 3. For local coding press Ctrl+Shift+7. In a disposable project test `yorha ask qwen "Reply with crane"` and `yorha pi kimi "Read price.js and name the exported function"` after writing `export function total() {}` to a new price.js. Expect crane and total. For the optional fork run `yorha opencode qwen "Read project/price.js and name the exported function"`. Check for total, then open the interactive picker and verify the selected YoRHa model. The source stays unchanged.
 4. For memory use a separate disposable project. Save a synthetic note with `yorha memory save "The crane is violet"`, recall with `yorha memory recall "crane colour"` and check a second project returns no match. Forget only the returned numeric identifier in the first project and verify with `yorha memory list`.
@@ -191,6 +191,7 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 **Lineage:**
 
 - 28 Dec 2026 — Showed child agents under the terminal that started them and opened Pair chat as desktop panes.
+- 28 Dec 2026 — Added branch comparison and Meld to the Changes panel, which is now one of eight checked mods.
 - 22 Dec 2026 — Added the optional Pair chat button and its prerequisites.
 - 20 Dec 2026 — Added Qwen thinking budgets, text requests without project notes and optional verified 2B registration for work profiles.
 - 19 Dec 2026 — Added a tab-scoped browser MCP adapter for agent clients.

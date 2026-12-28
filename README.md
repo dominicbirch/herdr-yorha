@@ -149,6 +149,10 @@ Inside Herdr Desktop, Pi and Evil OpenCode offer the same adapter in their sessi
 
 Ask the agent to use the Herdr browser. The adapter offers tab context and creation under both naming conventions, navigation, accessibility snapshots, page text, text-field input, reference clicks and PNG screenshots. Browser IDs are scoped to the MCP session. Element actions require a unique accessible name from a recent snapshot. The adapter uses the Herdr browser profile and has its own MCP namespace. Native app browser sessions, Chrome extension permissions, and the Codex browser JavaScript runtime are separate integrations.
 
+### Optional voice for local text sessions
+
+Set `theme = "nier-automata"` under `[communication]` in `~/.config/engineering-plugins/config.toml` or launch with `ENGINEERING_OUTPUT_THEME=nier-automata`. Chat, ask, Pi and Evil OpenCode then include a short 2B style guide for informal replies. The guide is a fixed set of phrases. Use `art = "ascii"` for simpler faces or `art = "off"` to omit them. Set `ENGINEERING_OUTPUT_THEME=plain` for an unthemed session. An absent theme leaves local prompts unchanged. The settings file needs Python 3.11 or later. On Python 3.10 use the environment variables instead.
+
 ### Offline skills and MCP
 
 Pi lists the installed guides and servers on startup. It reads selected skills from the newest stable cached Codex plugins for coding standards, acceptance criteria and capsule verification. The local standards server reads individual rules from that same plugin and runs its existing comment scanner on one project file at a time. Run `yorha pi qwen "Use coding-standards. Call mcp__standards__comments on price.js and check the applicable rule with mcp__standards__rule."` Replace the filename with one from your repo. Add `--events` before the model for a JSON event stream containing task and tool data. Keep it private.
@@ -192,7 +196,7 @@ Choose YoRHa in Herdr Desktop. The optional start folder is local to this instal
 
 ### Desktop prerequisites
 
-Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
+Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. The Changes panel's Branch view needs Git 2.41 or later. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
 
 For optional session naming, use Linux with readable local process information. Codex needs the system Python package `websocket-client` (Arch `python-websocket-client`), the local app-server control socket, thread writer locks and the supported local state schema. Claude needs Node.js and its session registry. Install the SDK locally with the following command.
 
@@ -216,7 +220,7 @@ For On call, enable `ops-watch` in both clients, authenticate the Datadog EU `pu
 
 Pass `--channel-id` with the Slack channel ID to pin the review watcher to that channel on each install. Otherwise it uses the name. Herdr's saved `yorha.defaultFolder` takes precedence over the initial folder. Keep task worktrees under the sibling `.codex/worktrees` directory. Use `HERDR_APP_HOME` to target another desktop profile.
 
-The installer builds the six navigation mods from Herdr's local copies and `navigation.patch`, checks all seven mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
+The installer builds seven mods from Herdr's local copies and `navigation.patch`, checks all eight mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
 
 To match the desktop launchers, add `--codex-icon /usr/share/pixmaps/chatgpt.png --claude-icon /usr/share/pixmaps/claude-desktop.png` to the install command. This gives Codex the OpenAI knot on white and Claude Code the white starburst on orange. Either flag works independently. The installer copies the PNGs to Herdr’s personal icon folder under content-specific filenames so Herdr refreshes cached images. Later installs reuse the configured icons.
 

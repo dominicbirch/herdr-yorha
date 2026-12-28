@@ -424,7 +424,7 @@
                                   "id": "changes",
                                   "type": "block",
                                   "content": {
-                                    "mod": "changes",
+                                    "mod": "yorha-changes",
                                     "props": {
                                       "bare": true
                                     }
