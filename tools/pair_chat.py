@@ -66,18 +66,37 @@ class Session:
     def panes(self):
         return self.call("pane", "list")["panes"]
 
-    def runs_chat(self, pane):
+    def chat_process(self, pane):
         info = self.call("pane", "process-info", "--pane", pane["pane_id"])["process_info"]
-        return any(CHAT in process.get("argv", []) for process in info.get("foreground_processes", []))
+        return next((process for process in info.get("foreground_processes", []) if CHAT in process.get("argv", [])), None)
+
+    def runs_chat(self, pane):
+        return self.chat_process(pane) is not None
 
     def find_chat(self):
         return next(filter(self.runs_chat, self.panes()), None)
 
     def members(self, chat):
-        # herdr-chat opens its agents' panes straight after its own, and Herdr never reuses a pane number.
-        numbers = range(pane_number(chat) + 1, pane_number(chat) + 1 + MEMBER_COUNT)
-        panes = [pane for pane in self.panes() if pane["tab_id"] == chat["tab_id"] and pane_number(pane) in numbers]
-        return [pane["terminal_id"] for pane in sorted(panes, key=pane_number)]
+        panes = sorted(self.panes(), key=pane_number)
+        recorded = self.recorded_panes(chat)
+        members = [pane for pane in panes if pane["pane_id"] in recorded]
+        if not members:
+            # herdr-chat records its agents once all are ready, but one may need a sign-in first.
+            # It only starts in a tab of its own, so until then the tab's other panes are its agents.
+            beside_chat = [pane for pane in panes if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"]]
+            members = beside_chat[:MEMBER_COUNT] if len(beside_chat) >= MEMBER_COUNT else []
+        return [pane["terminal_id"] for pane in members]
+
+    def recorded_panes(self, chat):
+        """The agents' panes in herdr-chat's saved state, found through the lock it holds there while it runs."""
+        process = self.chat_process(chat)
+        if process:
+            for descriptor in Path(f"/proc/{process['pid']}/fd").iterdir():
+                with contextlib.suppress(FileNotFoundError):  # Descriptors close while they are being listed.
+                    lock = descriptor.readlink()
+                    if lock.name == "coordinator.lock":
+                        return list(json.loads(lock.with_name("config.json").read_text())["panes"].values())
+        return []
 
     def is_running(self):
         try:
@@ -259,17 +278,16 @@ def open_group():
     session.stop_if_finished()
 
 
-def report_group(session, chat, members):
+def report_group(session, chat, shown):
     def status(agents):
-        nonlocal members
+        nonlocal shown
         if not session.runs_chat(chat):
             return None
-        if not members:
-            started = session.members(chat)
-            if len(started) == MEMBER_COUNT:
-                show_members(started)
-                members = started
-        return group_status([agent for agent in agents if agent["terminal_id"] in members])
+        missing = [member for member in session.members(chat) if member not in shown]
+        if missing:
+            show_members(missing)
+            shown = shown + missing
+        return group_status([agent for agent in agents if agent["terminal_id"] in shown])
     return status
 
 

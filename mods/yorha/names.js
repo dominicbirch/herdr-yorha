@@ -9,7 +9,8 @@ export function agentLabel(agent, tab, paired = false) {
 
 // These show an agent that runs in another Herdr session, so its saved session cannot be renamed from here.
 function pairChatTerminals(terminals) {
-  return new Set(terminals.filter(({ argv }) => argv?.some(argument => argument.endsWith("/pair_chat.py"))).map(({ address }) => address));
+  const members = terminals.filter(({ argv }) => argv?.[1] === "-I" && argv[2]?.endsWith("/pair_chat.py"));
+  return new Set(members.map(({ address }) => address));
 }
 
 export function nameSnapshot(spaces, panes, agents, terminals) {

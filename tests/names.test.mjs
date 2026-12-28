@@ -62,4 +62,6 @@ test("a shared tab groups sessions without overwriting either individual title",
 test("renaming a Pair chat agent stays in the desktop", () => {
   const paired = { paired: true, terminals: [{ address: "t1", argv: ["/usr/bin/python3", "-I", "/tools/pair_chat.py", "term"] }, { address: "t2" }] };
   assert.deepEqual(nameChanges(snapshot("Old", "", paired), snapshot("Old", "Review", paired)), []);
+  const mentioned = { terminals: [{ address: "t1", argv: ["codex", "Review tools/pair_chat.py"] }] };
+  assert.equal(nameChanges(snapshot("Old", "", mentioned), snapshot("New", "", mentioned)).length, 1);
 });

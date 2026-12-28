@@ -26,7 +26,7 @@ class PairChatTest(unittest.TestCase):
         self.assertFalse([key for key in env if key.startswith(("HC_", "HERDR_"))])
         self.assertEqual(env["EDITOR"], "vi")
 
-    def open_group(self, panes, agents):
+    def open_group(self, panes, agents, recorded=()):
         """Open the chat, then run one status poll for each list of panes. Returns the steps taken."""
         polls, steps = iter(panes), Mock()
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"),
@@ -34,6 +34,7 @@ class PairChatTest(unittest.TestCase):
               patch.object(pair_chat.Session, "agents", return_value=agents),
               patch.object(pair_chat.Session, "panes", side_effect=lambda: next(polls)),
               patch.object(pair_chat.Session, "runs_chat", side_effect=lambda pane: pane["program"] == pair_chat.CHAT),
+              patch.object(pair_chat.Session, "recorded_panes", return_value=[pane["pane_id"] for pane in recorded]),
               patch.object(pair_chat.Session, "stop_if_finished"),
               patch.object(pair_chat, "in_layout", return_value=True),
               patch.object(pair_chat.Session, "open_chat", steps.open_chat),
@@ -56,17 +57,33 @@ class PairChatTest(unittest.TestCase):
     def agent(pane, status="idle"):
         return {**pane, "agent_status": status}
 
-    def test_reopening_adds_the_chats_own_agents_before_taking_over_its_view(self):
-        chat, codex, claude, added_later = self.chat_pane(9), self.pane(10), self.pane(11), self.pane(12)
-        elsewhere = self.pane(10, "w2:t1")
+    def test_reopening_adds_the_recorded_agents_before_taking_over_the_chats_view(self):
+        chat, codex, claude, added_later = self.chat_pane(), self.pane(4), self.pane(10), self.pane(12)
+        elsewhere = self.pane(4, "w2:t1")
         agents = [self.agent(elsewhere), self.agent(added_later), self.agent(codex)]
-        steps, _ = self.open_group([[elsewhere, claude, added_later, codex, chat]] * 2, agents)
+        steps, _ = self.open_group([[elsewhere, claude, added_later, codex, chat]] * 2, agents, recorded=[codex, claude])
         self.assertEqual(steps, [("show_members", [codex["terminal_id"], claude["terminal_id"]]), ("attach", chat["terminal_id"])])
 
     def test_a_closed_agents_place_is_not_given_to_another_terminal(self):
-        chat, claude, other_codex = self.chat_pane(), self.pane(3), self.pane(4)
-        steps, _ = self.open_group([[chat, claude, other_codex]] * 2, [self.agent(claude), self.agent(other_codex)])
+        chat, codex, claude, other_codex = self.chat_pane(), self.pane(2), self.pane(3), self.pane(4)
+        steps, _ = self.open_group([[chat, claude, other_codex]] * 3, [self.agent(claude), self.agent(other_codex)], recorded=[codex, claude])
         self.assertEqual(steps, [("show_members", [claude["terminal_id"]]), ("attach", chat["terminal_id"])])
+
+    def test_an_agent_that_appears_later_is_added_to_those_shown(self):
+        chat, codex, claude = self.chat_pane(), self.pane(2), self.pane(3)
+        steps, _ = self.open_group([[chat, codex]] * 2 + [[chat, codex, claude]] * 2, [self.agent(codex)], recorded=[codex, claude])
+        self.assertEqual(steps, [("show_members", [codex["terminal_id"]]), ("attach", chat["terminal_id"]),
+                                 ("show_members", [claude["terminal_id"]])])
+
+    def test_the_chats_agents_are_read_from_the_state_it_has_locked(self):
+        session = pair_chat.Session(Path("/work"))
+        with tempfile.TemporaryDirectory() as state:
+            Path(state, "config.json").write_text('{"panes": {"codex": "w1:p4", "claude": "w1:p5"}}')
+            with (open(Path(state, "coordinator.lock"), "a"),
+                  patch.object(session, "chat_process", return_value={"pid": os.getpid()})):
+                self.assertEqual(session.recorded_panes(self.chat_pane()), ["w1:p4", "w1:p5"])
+            with patch.object(session, "chat_process", return_value={"pid": os.getpid()}):
+                self.assertEqual(session.recorded_panes(self.chat_pane()), [])
 
     def test_panes_without_a_known_program_are_not_the_chat(self):
         session = pair_chat.Session(Path("/work"))
@@ -93,7 +110,7 @@ class PairChatTest(unittest.TestCase):
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"), patch.object(pair_chat, "in_layout", return_value=True),
               patch.object(pair_chat.Session, "agents", return_value=[self.agent(codex)]),
               patch.object(pair_chat.Session, "find_chat", return_value=chat),
-              patch.object(pair_chat.Session, "panes", return_value=[chat, codex]),
+              patch.object(pair_chat.Session, "members", return_value=[codex["terminal_id"]]),
               patch.object(pair_chat, "show_members", side_effect=pair_chat.MembersNotShown),
               patch.object(pair_chat.Session, "attach") as attach, self.assertRaises(pair_chat.MembersNotShown)):
             pair_chat.open_group()
@@ -107,7 +124,7 @@ class PairChatTest(unittest.TestCase):
     def test_group_status_covers_only_the_agents_it_shows_while_the_chat_runs(self):
         chat, codex, claude, extra = self.chat_pane(), self.pane(2), self.pane(3), self.pane(4)
         agents = [self.agent(codex), self.agent(claude), self.agent(extra, "blocked")]
-        session = Mock()
+        session = Mock(**{"members.return_value": [codex["terminal_id"], claude["terminal_id"]]})
         session.runs_chat.side_effect = [True, False]
         status = pair_chat.report_group(session, chat, [codex["terminal_id"], claude["terminal_id"]])
         self.assertEqual([status(agents), status(agents)], ["state=idle:app=pair-chat", None])
