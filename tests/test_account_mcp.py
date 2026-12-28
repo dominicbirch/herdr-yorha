@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from account_mcp import CodexApp, Datadog
+from account_mcp import CodexApp, Datadog, needs_reconnection
 
 
 class AccountMcpTest(unittest.TestCase):
@@ -84,6 +84,10 @@ class AccountMcpTest(unittest.TestCase):
             with self.subTest(query=query), self.assertRaisesRegex(ValueError, "at most 200 characters"):
                 self.linear("link").call("list_issues", {"query": query})
             self.assertEqual(self.calls, [])
+
+    def test_empty_authentication_metadata_is_not_a_failure(self):
+        for metadata in ({}, {"_codex_apps": None}, {"_codex_apps": {"connector_auth_failure": None}}):
+            self.assertFalse(needs_reconnection({"_meta": metadata}))
 
     def test_expired_linear_account_asks_for_a_reconnection(self):
         with self.assertRaisesRegex(ValueError, "Reconnect Linear in ChatGPT"):

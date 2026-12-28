@@ -139,8 +139,9 @@ TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "sear
 
 
 def needs_reconnection(response):
-    apps = response.get("_meta", {}).get("_codex_apps", {})
-    return bool(apps.get("connector_auth_failure", {}).get("is_auth_failure"))
+    apps = response.get("_meta", {}).get("_codex_apps") or {}
+    failure = apps.get("connector_auth_failure") or {}
+    return bool(failure.get("is_auth_failure"))
 
 
 def first_issues(response, limit):
