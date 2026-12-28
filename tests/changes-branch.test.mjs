@@ -99,6 +99,11 @@ test("a deleted file's diff leaves out the folder that replaced it", async t => 
   assert.deepEqual(firstFileDiff(stdout).slice(-2), ["@@ -1 +0,0 @@", "-old"]);
 });
 
+test("an edit inside a submodule is kept when Git describes the submodule first", () => {
+  const diff = ["Submodule lib contains modified content", "diff --git a/lib/a b/lib/a", "@@ -1 +1 @@", "-one", "+two"];
+  assert.deepEqual(firstFileDiff(`${diff.join("\n")}\n`), diff);
+});
+
 test("a file moved into a folder of the same name still shows its deletion", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   run("switch", "-qc", "feature");
@@ -115,6 +120,8 @@ test("uncommitted attributes do not change how committed files are compared", as
   commit({ "kept.txt": "one\ntwo\n" });
   writeFileSync(join(folder, ".gitattributes"), "*.txt -diff filter=same\n");
   run("config", "filter.same.smudge", "echo same");
+  process.env.GIT_ATTR_SOURCE = "missing";
+  t.after(() => delete process.env.GIT_ATTR_SOURCE);
   const base = await findBranchBase(git);
   assert.deepEqual((await committedChanges(git, base)).map(({ path, add, binary }) => [path, add, binary]), [["kept.txt", 1, false]]);
   assert.match((await git(fileDiffArguments("kept.txt", base))).stdout, /^\+two$/m);
@@ -125,8 +132,8 @@ test("Git without pinned attributes is refused instead of showing a wrong compar
   const { git } = repository(t, "main");
   const withVersion = version => async args => args[0] === "--version" ? { code: 0, stdout: `git version ${version}\n`, stderr: "" } : git(args);
   const base = await findBranchBase(git);
-  await assert.rejects(committedChanges(withVersion("2.42.4"), base), /Git 2\.43 or later/);
-  assert.deepEqual(await committedChanges(withVersion("2.43.0.windows.1"), base), []);
+  await assert.rejects(committedChanges(withVersion("2.40.4"), base), /Git 2\.41 or later/);
+  assert.deepEqual(await committedChanges(withVersion("2.41.0.windows.1"), base), []);
   assert.deepEqual(await committedChanges(withVersion("3.0.0"), base), []);
 });
 
@@ -178,7 +185,7 @@ test("Meld shows which commit a changed submodule points to", async t => {
   const { run, commit, git, folder } = repository(t, "main");
   const path = 'sub "日本語" \\ module';
   writeFileSync(join(folder, ".gitmodules"), `[submodule "sub"]\n\tpath = "${path.replace(/["\\]/g, "\\$&")}"\n\turl = ./sub\n\tignore = all\n`);
-  const [first, second] = ["1", "2"].map(digit => digit.repeat(40));
+  const [first, second] = ["1", "2"].map(digit => digit.repeat(run("rev-parse", "HEAD").length));
   run("update-index", "--add", "--cacheinfo", `160000,${first},${path}`);
   run("commit", "-qm", "Add submodule");
   run("switch", "-qc", "feature");

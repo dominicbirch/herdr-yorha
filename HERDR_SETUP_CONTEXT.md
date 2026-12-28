@@ -50,7 +50,7 @@ Start in the source checkout. If it is absent, use an authorised source copy or 
 python3 -B doctor.py --project-root "$HOME/Projects"
 ```
 
-For a new host, supply a graphical Linux session with a working Vulkan graphics driver, Python 3.10 or later at `/usr/bin/python3`, Git at `/usr/bin/git` (2.43 or later for the Changes panel's Branch view), GNU patch, Bash and curl. On Arch-based Linux the package names are `python git patch bash curl less`. The pager `less` lets you inspect downloaded scripts. Have the system package manager supply missing packages and the driver appropriate to the hardware.
+For a new host, supply a graphical Linux session with a working Vulkan graphics driver, Python 3.10 or later at `/usr/bin/python3`, Git at `/usr/bin/git` (2.41 or later for the Changes panel's Branch view), GNU patch, Bash and curl. On Arch-based Linux the package names are `python git patch bash curl less`. The pager `less` lets you inspect downloaded scripts. Have the system package manager supply missing packages and the driver appropriate to the hardware.
 
 `doctor.py` lists missing items and may exit 1 here because the desktop or target directory is still absent. Resolve those before the next check.
 

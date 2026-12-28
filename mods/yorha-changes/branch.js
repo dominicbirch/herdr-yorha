@@ -26,11 +26,11 @@ export async function findBranchBase(git) {
 }
 
 // Without a pinned source, Git applies the checkout's uncommitted .gitattributes to committed files.
-const committedDiff = ({ commit, head }) => ["-c", `attr.tree=${head}`, "diff", "--ignore-submodules=none", commit, head];
+const committedDiff = ({ commit, head }) => [`--attr-source=${head}`, "diff", "--ignore-submodules=none", commit, head];
 
 async function requirePinnedAttributes(git) {
   const [, major, minor] = /(\d+)\.(\d+)/.exec(await gitOutput(git, ["--version"])).map(Number);
-  if (major < 2 || (major === 2 && minor < 43)) throw new Error("Comparing a branch needs Git 2.43 or later");
+  if (major < 2 || (major === 2 && minor < 41)) throw new Error("Comparing a branch needs Git 2.41 or later");
 }
 
 export async function committedChanges(git, base) {
@@ -59,6 +59,7 @@ export function fileDiffArguments(path, base, hasHead) {
 // A deleted file's path also matches everything in a folder that replaced it.
 export function firstFileDiff(diff) {
   const lines = diff.replace(/\n$/, "").split("\n");
+  if (!lines[0].startsWith("diff --git ")) return lines;
   const next = lines.findIndex(line => line.startsWith("diff --git ") && line !== lines[0]);
   return next < 0 ? lines : lines.slice(0, next);
 }
