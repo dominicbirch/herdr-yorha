@@ -188,7 +188,7 @@ Choose YoRHa in Herdr Desktop. The optional start folder is local to this instal
 
 ### Desktop prerequisites
 
-Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
+Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. The Changes panel's Branch view needs Git 2.43 or later. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
 
 For optional session naming, use Linux with readable local process information. Codex needs the system Python package `websocket-client` (Arch `python-websocket-client`), the local app-server control socket, thread writer locks and the supported local state schema. Claude needs Node.js and its session registry. Install the SDK locally with the following command.
 

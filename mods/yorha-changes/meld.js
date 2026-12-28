@@ -7,10 +7,10 @@ trap 'rm -rf "$work" "$log"' EXIT
 base=$1 head=$2
 copy_changed_files() {
   GIT_INDEX_FILE="$work/index" git read-tree "$2" &&
-  git diff --name-only -z --no-renames --diff-filter="$3" "$base" "$head" >"$work/paths" &&
+  git diff --name-only -z --no-renames --ignore-submodules=none --diff-filter="$3" "$base" "$head" >"$work/paths" &&
   mkdir "$work/$1" &&
   GIT_ATTR_SOURCE="$2" GIT_INDEX_FILE="$work/index" git -c core.symlinks=false checkout-index -z --stdin --prefix="$work/$1/" <"$work/paths" &&
-  GIT_INDEX_FILE="$work/index" git ls-files --stage >"$work/entries" || return
+  GIT_INDEX_FILE="$work/index" git ls-files --stage -z | tr "\\0" "\\n" >"$work/entries" || return
   # Git leaves an empty folder where a submodule was.
   while IFS="$tab" read -r entry path; do
     case $entry in 160000*) ;; *) continue ;; esac

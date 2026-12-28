@@ -26,9 +26,15 @@ export async function findBranchBase(git) {
 }
 
 // Without a pinned source, Git applies the checkout's uncommitted .gitattributes to committed files.
-const committedDiff = ({ commit, head }) => ["-c", `attr.tree=${head}`, "diff", commit, head];
+const committedDiff = ({ commit, head }) => ["-c", `attr.tree=${head}`, "diff", "--ignore-submodules=none", commit, head];
+
+async function requirePinnedAttributes(git) {
+  const [, major, minor] = /(\d+)\.(\d+)/.exec(await gitOutput(git, ["--version"])).map(Number);
+  if (major < 2 || (major === 2 && minor < 43)) throw new Error("Comparing a branch needs Git 2.43 or later");
+}
 
 export async function committedChanges(git, base) {
+  await requirePinnedAttributes(git);
   const diff = committedDiff(base), stats = Object.create(null);
   const fields = (await gitOutput(git, [...diff, "--name-status", "-z", "--no-renames"])).split("\0");
   addStats(stats, await gitOutput(git, [...diff, "--numstat", "-z", "--no-renames"]));

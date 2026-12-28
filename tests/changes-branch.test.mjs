@@ -121,6 +121,15 @@ test("uncommitted attributes do not change how committed files are compared", as
   assert.equal(openMeld(t, folder, base, 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\none\ntwo\n");
 });
 
+test("Git without pinned attributes is refused instead of showing a wrong comparison", async t => {
+  const { git } = repository(t, "main");
+  const withVersion = version => async args => args[0] === "--version" ? { code: 0, stdout: `git version ${version}\n`, stderr: "" } : git(args);
+  const base = await findBranchBase(git);
+  await assert.rejects(committedChanges(withVersion("2.42.4"), base), /Git 2\.43 or later/);
+  assert.deepEqual(await committedChanges(withVersion("2.43.0.windows.1"), base), []);
+  assert.deepEqual(await committedChanges(withVersion("3.0.0"), base), []);
+});
+
 test("a comparison is reused only while its branch and both commits stay the same", () => {
   const base = { ref: "main", commit: "a", head: "b" };
   assert.equal(sameComparison(base, { ...base }), true);
@@ -167,13 +176,17 @@ test("a failed Meld start is reported even when preparing the files is slow", as
 
 test("Meld shows which commit a changed submodule points to", async t => {
   const { run, commit, git, folder } = repository(t, "main");
+  const path = 'sub "日本語" \\ module';
+  writeFileSync(join(folder, ".gitmodules"), `[submodule "sub"]\n\tpath = "${path.replace(/["\\]/g, "\\$&")}"\n\turl = ./sub\n\tignore = all\n`);
   const [first, second] = ["1", "2"].map(digit => digit.repeat(40));
-  run("update-index", "--add", "--cacheinfo", `160000,${first},sub module`);
+  run("update-index", "--add", "--cacheinfo", `160000,${first},${path}`);
   run("commit", "-qm", "Add submodule");
   run("switch", "-qc", "feature");
-  run("update-index", "--cacheinfo", `160000,${second},sub module`);
+  run("update-index", "--cacheinfo", `160000,${second},${path}`);
   run("commit", "-qm", "Move submodule");
-  const { seen } = openMeld(t, folder, await findBranchBase(git), 'cat "$1/sub module" "$2/sub module" >"$SEEN"');
+  const base = await findBranchBase(git);
+  assert.deepEqual((await committedChanges(git, base)).map(file => file.path), [path]);
+  const { seen } = openMeld(t, folder, base, 'cat "$1"/sub* "$2"/sub* >"$SEEN"');
   assert.equal(seen, `Subproject commit ${first}\nSubproject commit ${second}\n`);
 });
 
