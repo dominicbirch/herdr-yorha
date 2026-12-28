@@ -145,6 +145,10 @@ Inside Herdr Desktop, Pi and Evil OpenCode offer the same adapter in their sessi
 
 Ask the agent to use the Herdr browser. The adapter offers tab context and creation under both naming conventions, navigation, accessibility snapshots, page text, text-field input, reference clicks and PNG screenshots. Browser IDs are scoped to the MCP session. Element actions require a unique accessible name from a recent snapshot. The adapter uses the Herdr browser profile and has its own MCP namespace. Native app browser sessions, Chrome extension permissions, and the Codex browser JavaScript runtime are separate integrations.
 
+### Optional voice for local text sessions
+
+Set `theme = "nier-automata"` under `[communication]` in `~/.config/engineering-plugins/config.toml` or launch with `ENGINEERING_OUTPUT_THEME=nier-automata`. Chat, ask, Pi and Evil OpenCode then include a short 2B style guide for informal replies. The guide is a fixed set of phrases. Use `art = "ascii"` for simpler faces or `art = "off"` to omit them. Set `ENGINEERING_OUTPUT_THEME=plain` for an unthemed session. An absent theme leaves local prompts unchanged. The settings file needs Python 3.11 or later. On Python 3.10 use the environment variables instead.
+
 ### Offline skills and MCP
 
 Pi lists the installed guides and servers on startup. It reads selected skills from the newest stable cached Codex plugins for coding standards, acceptance criteria and capsule verification. The local standards server reads individual rules from that same plugin and runs its existing comment scanner on one project file at a time. Run `yorha pi qwen "Use coding-standards. Call mcp__standards__comments on price.js and check the applicable rule with mcp__standards__rule."` Replace the filename with one from your repo. Add `--events` before the model for a JSON event stream containing task and tool data. Keep it private.

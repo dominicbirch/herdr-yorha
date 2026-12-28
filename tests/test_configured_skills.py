@@ -7,12 +7,15 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from knowledge import configure, resources
 
+COMMUNICATION_OVERRIDES = [f"ENGINEERING_OUTPUT_{key}" for key in ("THEME", "INTENSITY", "ART", "PROFANITY")]
+
 
 class ConfiguredSkillsTest(unittest.TestCase):
     def test_named_skills_and_only_communication_preferences_reach_both_harnesses(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(Path, "home", return_value=home))
-        self.enterContext(patch.dict("os.environ", XDG_CONFIG_HOME=str(home / ".config")))
+        self.enterContext(patch.dict("os.environ", XDG_CONFIG_HOME=str(home / ".config"),
+                                    **dict.fromkeys(COMMUNICATION_OVERRIDES, "")))
         for relative in (".agents/skills/cute-slack", ".codex/skills/cute-slack", ".codex/skills/output-theme",
                          ".claude/skills/linear-issue-standards"):
             path = home / relative
