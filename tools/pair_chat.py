@@ -16,7 +16,6 @@ HERDR = str(Path.home() / ".local/bin/herdr")
 CHAT = str(Path.home() / ".local/bin/herdr-chat")
 SERVER_START_SECONDS = 10
 LAYOUT_WAIT_SECONDS = 30
-CHAT_AGENT_NAME = re.compile(r"gc-[a-z]+-[0-9a-f]+")  # Set by herdr-chat when it starts an agent.
 MEMBER_COUNT = 2
 MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
@@ -67,15 +66,12 @@ class Session:
     def panes(self):
         return self.call("pane", "list")["panes"]
 
-    def tab_panes(self, tab):
-        return sorted((pane for pane in self.panes() if pane["tab_id"] == tab), key=pane_number)
+    def runs_chat(self, pane):
+        info = self.call("pane", "process-info", "--pane", pane["pane_id"])["process_info"]
+        return any(CHAT in process["argv"] for process in info["foreground_processes"])
 
-    def find_chat(self, tab):
-        return self.tab_panes(tab)[0]  # herdr-chat splits its agents off the pane it runs in.
-
-    def new_members(self, chat):
-        """The agents' terminals, before Herdr recognises what runs in them."""
-        return [pane["terminal_id"] for pane in self.tab_panes(chat["tab_id"])[1:1 + MEMBER_COUNT]]
+    def find_chat(self):
+        return next(filter(self.runs_chat, self.panes()), None)
 
     def is_running(self):
         try:
@@ -141,7 +137,7 @@ class Session:
             write_status("state=clear")
 
     def stop_if_finished(self):
-        if self.is_running() and not self.agents():
+        if self.is_running() and not self.agents() and not self.find_chat():
             self.manage("stop")
 
     def manage(self, action):
@@ -246,27 +242,34 @@ def open_group():
         session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
         session.start()
     agents = session.agents()
-    members = chat_agents(agents)
-    chat = session.find_chat(members[0]["tab_id"]) if members else session.open_chat()
-    if chat["terminal_id"] in {agent["terminal_id"] for agent in agents}:
+    chat = session.find_chat()
+    if agents and not chat:
         raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
-    terminals = [member["terminal_id"] for member in members]
-    if terminals:
-        show_members(terminals)  # Before taking over the chat, so a failure leaves the previous view working.
-    session.attach(chat["terminal_id"], report_group(session, chat, terminals))
+    chat = chat or session.open_chat()
+    members = first_members(agent for agent in agents if agent["tab_id"] == chat["tab_id"])
+    if members:
+        show_members(members)  # Before taking over the chat, so a failure leaves the previous view working.
+    session.attach(chat["terminal_id"], report_group(session, chat, members))
     session.stop_if_finished()
 
 
-def chat_agents(agents):
-    return sorted((agent for agent in agents if CHAT_AGENT_NAME.fullmatch(agent.get("name") or "")), key=pane_number)
+def first_members(panes):
+    """herdr-chat opens its agents' panes before any others in its tab."""
+    return [pane["terminal_id"] for pane in sorted(panes, key=pane_number)[:MEMBER_COUNT]]
 
 
 def report_group(session, chat, members):
     def status(agents):
         nonlocal members
-        if not members and len(started := session.new_members(chat)) == MEMBER_COUNT:
-            show_members(started)
-            members = started
+        if not session.runs_chat(chat):
+            return None
+        if not members:
+            # Herdr may not recognise an agent that is still asking to sign in, so go by its pane.
+            started = first_members(pane for pane in session.panes()
+                                    if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"])
+            if len(started) == MEMBER_COUNT:
+                show_members(started)
+                members = started
         return group_status([agent for agent in agents if agent["terminal_id"] in members])
     return status
 
