@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { addStats, committedChanges, findBranchBase } from "../mods/yorha-changes/branch.js";
+import { addStats, committedChanges, findBranchBase, firstFileDiff, sameComparison } from "../mods/yorha-changes/branch.js";
+import { meldArguments } from "../mods/yorha-changes/meld.js";
 
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"];
 
@@ -75,4 +76,63 @@ test("staged and unstaged counts for one file are added together", () => {
   addStats(stats, "1\t2\ta.txt\0-\t-\tb.png\0");
   addStats(stats, "3\t0\ta.txt\0");
   assert.deepEqual(stats, { "a.txt": { add: 4, del: 2, binary: false }, "b.png": { add: 0, del: 0, binary: true } });
+});
+
+test("files named like built-in object properties keep their own counts", async t => {
+  const { run, commit, git } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "constructor": "a\n", ["__proto__"]: "a\nb\n" });
+  const changed = await committedChanges(git, await findBranchBase(git));
+  assert.deepEqual(changed.map(({ path, add, del }) => [path, add, del]), [["__proto__", 2, 0], ["constructor", 1, 0]]);
+});
+
+test("a deleted file's diff leaves out the folder that replaced it", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  rmSync(join(folder, "gone.txt"));
+  mkdirSync(join(folder, "gone.txt"));
+  commit({ "gone.txt/b": "new\n", "gone.txt/c": "new\n" });
+  const { stdout } = await git(["diff", "main", "feature", "--", "gone.txt"]);
+  assert.equal(stdout.match(/^diff --git/gm).length, 3);
+  assert.deepEqual(firstFileDiff(stdout).slice(-2), ["@@ -1 +0,0 @@", "-old"]);
+});
+
+test("a comparison is reused only while its branch and both commits stay the same", () => {
+  const base = { ref: "main", commit: "a", head: "b" };
+  assert.equal(sameComparison(base, { ...base }), true);
+  assert.equal(sameComparison(base, { ...base, head: "c" }), false);
+  assert.equal(sameComparison(null, base), false);
+});
+
+function openMeld(t, folder, base, script) {
+  const bin = mkdtempSync(join(tmpdir(), "yorha-meld-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  writeFileSync(join(bin, "meld"), `#!/bin/sh\n${script}\n`);
+  chmodSync(join(bin, "meld"), 0o755);
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: bin };
+  const { status, stderr } = spawnSync("sh", meldArguments(folder, base), { cwd: folder, encoding: "utf8", env });
+  return { status, stderr, seen: existsSync(env.SEEN) ? readFileSync(env.SEEN, "utf8") : "" };
+}
+
+test("Meld gets read-only copies of both commits, away from the checkout", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  rmSync(join(folder, "gone.txt"));
+  commit({ "kept.txt": "one\ntwo\n", "new name.txt": "a\n" });
+  const { status, seen } = openMeld(t, folder, await findBranchBase(git),
+    'cd "$1/.." && find base branch -type f -printf "%p %m\\n" | sort >"$SEEN"; cat branch/kept.txt >>"$SEEN"');
+  assert.equal(status, 0);
+  assert.deepEqual(seen.replace(/ [0-7]{3}$/gm, mode => (parseInt(mode, 8) & 0o222 ? " writable" : "")).trim().split("\n"),
+    ["base/gone.txt", "base/kept.txt", "branch/kept.txt", "branch/new name.txt", "one", "two"]);
+  assert.equal(run("status", "--porcelain"), "");
+});
+
+test("a failed Meld start is reported even when preparing the files is slow", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ ".gitattributes": "*.txt filter=slow\n", "new.txt": "a\n" });
+  run("config", "filter.slow.smudge", "sleep 1.2; cat");
+  const { status, stderr } = openMeld(t, folder, await findBranchBase(git), "echo no display >&2; exit 42");
+  assert.equal(status, 42);
+  assert.match(stderr, /no display/);
 });

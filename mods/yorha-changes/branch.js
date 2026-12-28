@@ -26,7 +26,7 @@ export async function findBranchBase(git) {
 }
 
 export async function committedChanges(git, { commit, head }) {
-  const range = [commit, head], stats = {};
+  const range = [commit, head], stats = Object.create(null);
   const fields = (await gitOutput(git, ["diff", "--name-status", "-z", "--no-renames", ...range])).split("\0");
   addStats(stats, await gitOutput(git, ["diff", "--numstat", "-z", "--no-renames", ...range]));
   const files = [];
@@ -35,4 +35,15 @@ export async function committedChanges(git, { commit, head }) {
     files.push({ path, status: fields[i][0], fresh: false, ...(stats[path] ?? { add: 0, del: 0 }) });
   }
   return files;
+}
+
+export function sameComparison(one, other) {
+  return Boolean(one && other) && one.ref === other.ref && one.commit === other.commit && one.head === other.head;
+}
+
+// A deleted file's path also matches everything in a folder that replaced it. Git lists the file itself first.
+export function firstFileDiff(diff) {
+  const lines = diff.replace(/\n$/, "").split("\n");
+  const next = lines.findIndex(line => line.startsWith("diff --git ") && line !== lines[0]);
+  return next < 0 ? lines : lines.slice(0, next);
 }

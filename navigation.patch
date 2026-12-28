@@ -505,25 +505,18 @@
      seen.set(key, (seen.get(key) ?? 0) + 1);
 --- a/yorha-changes/main.js
 +++ b/yorha-changes/main.js
-@@ -2,4 +2,5 @@
+@@ -2,4 +2,6 @@
  import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
  import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
-+import { addStats, committedChanges, findBranchBase } from "./branch.js";
++import { addStats, committedChanges, findBranchBase, firstFileDiff, sameComparison } from "./branch.js";
++import { meldArguments } from "./meld.js";
 
  // The panels share data in one VM, but their host tasks belong to separate copies.
-@@ -89,7 +90,18 @@
+@@ -89,7 +91,10 @@
  }
 
 +const MAX_FILES = 1000;
-+
-+// exec kills its program at the timeout, so Meld must outlive the shell that starts it.
-+const OPEN_DETACHED = `command -v meld >/dev/null || { echo "Meld is not installed" >&2; exit 127; }
-+log=$(mktemp) || exit
-+setsid "$@" </dev/null >"$log" 2>&1 &
-+sleep 1
-+if kill -0 $! 2>/dev/null; then code=0; else wait $!; code=$?; cat "$log" >&2; fi
-+rm -f "$log"
-+exit $code`;
++const BRANCH_REFRESH_MS = 1000;
 +
  export default class Changes extends View {
    init(_props, cx) {
@@ -531,23 +524,41 @@
 +    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.mode = "uncommitted"; this.base = null; this.handle = cx.focus_handle();
      this.input = InputState.new({ placeholder: "Commit message" });
      this.input.on("change", (_e, cx) => {
-@@ -186,8 +198,13 @@
-         // A failed scan still answers the edit that asked for it: retrying at once would spin.
-         if (context.dirtyAt <= started) context.dirtyAt = 0;
-+        if (request.urgent && request.after > started) context.catchUp = true;
+@@ -147,5 +152,5 @@
+     if (visiting) {
+       this.context?.watch?.pending?.cancel();
+-      this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null;
++      this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.on = on; this.base = null; this.files = []; this.open = null;
+       this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false;
+       this.loading = false;
+@@ -175,7 +180,16 @@
+         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+         if (!this.current(context)) return;
+-        if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
++        if (top.code !== 0) { this.root = null; this.base = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+         this.watch(root, context, cx);
 +        if (this.mode === "branch") {
-+          const base = await findBranchBase(git), changed = await committedChanges(git, base);
++          context.dirtyAt = 0;
++          context.watchAt = Date.now() + BRANCH_REFRESH_MS;
++          const base = await findBranchBase(git);
++          if (!this.current(context) || sameComparison(base, this.base)) return;
++          const changed = await committedChanges(git, base);
 +          await this.show({ root, on, base, hasHead: true, files: changed.slice(0, MAX_FILES), limited: changed.length > MAX_FILES }, context);
 +          return;
 +        }
-         if (scan.error) throw scan.error;
+         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
+         if (!scan || !this.current(context)) return;
+@@ -189,17 +203,12 @@
          if (status.code !== 0) throw new Error(status.stderr);
--        if (request.urgent && request.after > started) context.catchUp = true;
+         if (request.urgent && request.after > started) context.catchUp = true;
 -        const entries = status.stdout.split("\0").filter(Boolean), shown = entries.slice(0, 1000);
 +        const entries = status.stdout.split("\0").filter(Boolean), shown = entries.slice(0, MAX_FILES);
          const tracked = shown.some(entry => !entry.startsWith("??"));
          const hasHead = tracked && (await git(["rev-parse", "--verify", "HEAD"])).code === 0;
-@@ -196,10 +213,5 @@
+-        const stats = {};
++        const stats = Object.create(null);
+         const results = !tracked ? [] : hasHead ? [await git(["diff", "HEAD", "--numstat", "-z", "--no-renames"])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames"]), await git(["diff", "--numstat", "-z", "--no-renames"])];
          for (const result of results) {
            if (result.code !== 0) throw new Error(result.stderr);
 -          for (const entry of result.stdout.split("\0")) {
@@ -559,7 +570,7 @@
 +          addStats(stats, result.stdout);
          }
          const files = [];
-@@ -211,15 +223,10 @@
+@@ -211,15 +220,10 @@
            files.push({ path, status: s, fresh, ...stat });
          }
 +        await this.show({ root, on, base: null, hasHead, files, limited: entries.length > MAX_FILES }, context);
@@ -580,7 +591,7 @@
 +      } finally {
          if (this.context === context) this.loading = false;
          cx.notify();
-@@ -228,4 +235,44 @@
+@@ -228,6 +232,42 @@
    }
 
 +  async show(changes, context) {
@@ -607,15 +618,11 @@
 +
 +  openInMeld(cx) {
 +    if (!this.root || this.on || !this.files.length) return;
-+    const root = this.root, context = this.context;
-+    // Meld's folder view includes untracked files; git difftool leaves them out.
-+    const command = this.base
-+      ? ["git", "difftool", "--dir-diff", "--no-symlinks", "--trust-exit-code", "--no-prompt", "--tool=meld", this.base.commit, this.base.head]
-+      : ["meld", root];
++    const root = this.root, base = this.base, context = this.context;
 +    this.note = null;
 +    cx.spawn(async (cx) => {
 +      try {
-+        const result = await exec("sh", ["-c", OPEN_DETACHED, "open-in-meld", ...command], { cwd: root });
++        const result = await exec("sh", meldArguments(root, base), { cwd: root, timeout: 120000 });
 +        if (result.code !== 0) throw new Error(result.stderr.trim() || `it stopped with code ${result.code}`);
 +      } catch (e) { if (this.current(context)) this.note = `Could not open Meld: ${e}`; }
 +      cx.notify();
@@ -624,15 +631,36 @@
 +  }
 +
    async load(path, context) {
-     const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
-@@ -241,5 +288,5 @@
+-    const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
++    const file = this.files.find((f) => f.path === path), root = this.root, on = this.on, base = this.base;
+     if (!file) return;
+     let lines;
+@@ -241,10 +281,10 @@
        }
      } else {
 -      const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
-+      const r = await exec("git", [...READ, "--literal-pathspecs", "diff", ...(this.base ? [this.base.commit, this.base.head] : this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
++      const r = await exec("git", [...READ, "--literal-pathspecs", "diff", ...(base ? [base.commit, base.head] : this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
        if (r.code !== 0) throw new Error(r.stderr);
-       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-@@ -294,4 +341,22 @@
+-      const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
++      const all = firstFileDiff(r.stdout), first = all.findIndex((l) => l.startsWith("@@"));
+       lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
+     }
+-    if (this.current(context) && this.open === path) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line));
++    if (this.current(context) && this.open === path && this.base === base) this.setLines(lines.slice(0, 1500).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line));
+   }
+
+@@ -258,8 +298,8 @@
+     this.open = this.open === path ? null : path; this.setLines([]); this.note = null;
+     this.closed = !this.open;
+-    const context = this.context;
++    const context = this.context, base = this.base;
+     if (this.open) cx.spawn(async (cx) => {
+       try { await this.load(path, context); }
+-      catch (e) { if (this.current(context) && this.open === path) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
++      catch (e) { if (this.current(context) && this.open === path && this.base === base) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
+       cx.notify();
+     });
+@@ -294,4 +334,22 @@
    }
 
 +  modeButton(mode, label, t) {
@@ -655,20 +683,20 @@
 +
    render(cx) {
      if (key() !== this.context?.key) this.refresh(cx);
-@@ -312,4 +377,5 @@
+@@ -312,4 +370,5 @@
          .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
          .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`)))
 +      .child(this.toolbar(t))
        // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
        .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)
-@@ -320,5 +386,5 @@
+@@ -320,5 +379,5 @@
            .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
            .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
 -      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.root ? "No uncommitted changes" : "No folder")))))
 +      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.root ? (this.mode === "branch" ? "No file differences from the base branch" : "No uncommitted changes") : "No folder")))))
          .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
        .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child("Showing the first 1,000 changed files")))
-@@ -330,7 +396,7 @@
+@@ -330,7 +389,7 @@
          .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))))
        .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
 -      .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
