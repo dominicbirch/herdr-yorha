@@ -113,6 +113,20 @@ class PairChatTest(unittest.TestCase):
                 session.stop_if_finished()
                 self.assertEqual(manage.call_count, stops)
 
+    def test_a_chat_run_again_in_its_pane_shows_only_agents_that_are_new(self):
+        chat = self.chat_pane()
+        for members, added in (["codex", "claude"], None), (["new codex", "new claude"], ["new codex", "new claude"]):
+            session = Mock(**{"members.return_value": members, "runs_chat.side_effect": [True, False, True, True]})
+            with self.subTest(members=members), patch.object(pair_chat, "show_members") as show_members:
+                status = pair_chat.report_group(session, chat, ["codex", "claude"])
+                for _ in range(4):
+                    status([])
+                self.assertEqual([call.args[0] for call in show_members.call_args_list], [added] if added else [])
+
+    def test_a_desktop_without_a_saved_layout_does_not_show_the_terminal_yet(self):
+        with patch.object(pair_chat, "core", return_value={"value": None, "version": 0}):
+            self.assertFalse(pair_chat.in_layout("t1"))
+
     def test_a_failed_reopening_leaves_the_previous_view_alone(self):
         chat, codex = self.chat_pane(), self.pane(2)
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"), patch.object(pair_chat, "in_layout", return_value=True),

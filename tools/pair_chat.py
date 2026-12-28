@@ -291,15 +291,20 @@ def open_group():
 
 
 def report_group(session, chat, shown):
+    starting = not shown
+
     def status(agents):
-        nonlocal shown
+        nonlocal shown, starting
         if not session.runs_chat(chat):
+            starting = True  # It may be run again in the same pane, with new agents.
             return None
-        if not shown:
-            started = session.members(chat)
-            if started:
-                show_members(started)
-                shown = started
+        if starting:
+            members = session.members(chat)
+            added = [member for member in members if member not in shown]
+            if added:
+                show_members(added)
+            if members:
+                shown, starting = members, False
         return group_status([agent for agent in agents if agent["terminal_id"] in shown])
     return status
 
@@ -307,7 +312,8 @@ def report_group(session, chat, shown):
 def in_layout(terminal):
     def shows(node):
         return node.get("content", {}).get("terminal") == terminal or any(map(shows, node.get("children", [])))
-    spaces = core("doc.get", name="herdr-app")["value"]["spaces"]
+    layout = core("doc.get", name="herdr-app")["value"]  # None until the desktop first saves it.
+    spaces = layout["spaces"] if layout else []
     return any(shows(tab["root"]) for space in spaces for tab in space["tabs"])
 
 
