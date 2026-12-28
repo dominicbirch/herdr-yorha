@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { addStats, committedChanges, findBranchBase, firstFileDiff, sameComparison } from "../mods/yorha-changes/branch.js";
+import { addStats, committedChanges, fileDiffArguments, findBranchBase, firstFileDiff, sameComparison } from "../mods/yorha-changes/branch.js";
 import { meldArguments } from "../mods/yorha-changes/meld.js";
 
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"];
@@ -92,9 +92,33 @@ test("a deleted file's diff leaves out the folder that replaced it", async t => 
   rmSync(join(folder, "gone.txt"));
   mkdirSync(join(folder, "gone.txt"));
   commit({ "gone.txt/b": "new\n", "gone.txt/c": "new\n" });
-  const { stdout } = await git(["diff", "main", "feature", "--", "gone.txt"]);
+  writeFileSync(join(folder, "order"), "gone.txt/*\n");
+  run("config", "diff.orderFile", "order");
+  const { stdout } = await git(fileDiffArguments("gone.txt", await findBranchBase(git)));
   assert.equal(stdout.match(/^diff --git/gm).length, 3);
   assert.deepEqual(firstFileDiff(stdout).slice(-2), ["@@ -1 +0,0 @@", "-old"]);
+});
+
+test("a file moved into a folder of the same name still shows its deletion", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  rmSync(join(folder, "gone.txt"));
+  mkdirSync(join(folder, "gone.txt"));
+  commit({ "gone.txt/moved": "old\n" });
+  const { stdout } = await git(fileDiffArguments("gone.txt", await findBranchBase(git)));
+  assert.deepEqual(firstFileDiff(stdout).slice(-2), ["@@ -1 +0,0 @@", "-old"]);
+});
+
+test("uncommitted attributes do not change how committed files are compared", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "kept.txt": "one\ntwo\n" });
+  writeFileSync(join(folder, ".gitattributes"), "*.txt -diff filter=same\n");
+  run("config", "filter.same.smudge", "echo same");
+  const base = await findBranchBase(git);
+  assert.deepEqual((await committedChanges(git, base)).map(({ path, add, binary }) => [path, add, binary]), [["kept.txt", 1, false]]);
+  assert.match((await git(fileDiffArguments("kept.txt", base))).stdout, /^\+two$/m);
+  assert.equal(openMeld(t, folder, base, 'cat "$1/kept.txt" "$2/kept.txt" >"$SEEN"').seen, "one\none\ntwo\n");
 });
 
 test("a comparison is reused only while its branch and both commits stay the same", () => {
@@ -104,14 +128,18 @@ test("a comparison is reused only while its branch and both commits stay the sam
   assert.equal(sameComparison(null, base), false);
 });
 
-function openMeld(t, folder, base, script) {
+function openMeld(t, folder, base, script, otherPrograms = {}) {
   const bin = mkdtempSync(join(tmpdir(), "yorha-meld-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
-  writeFileSync(join(bin, "meld"), `#!/bin/sh\n${script}\n`);
-  chmodSync(join(bin, "meld"), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: bin };
+  for (const [name, body] of Object.entries({ meld: script, ...otherPrograms })) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const temporary = join(bin, "tmp");
+  mkdirSync(temporary);
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: join(bin, "seen"), TMPDIR: temporary };
   const { status, stderr } = spawnSync("sh", meldArguments(folder, base), { cwd: folder, encoding: "utf8", env });
-  return { status, stderr, seen: existsSync(env.SEEN) ? readFileSync(env.SEEN, "utf8") : "" };
+  return { status, stderr, seen: existsSync(env.SEEN) ? readFileSync(env.SEEN, "utf8") : "", left: readdirSync(temporary) };
 }
 
 test("Meld gets read-only copies of both commits, away from the checkout", async t => {
@@ -135,4 +163,25 @@ test("a failed Meld start is reported even when preparing the files is slow", as
   const { status, stderr } = openMeld(t, folder, await findBranchBase(git), "echo no display >&2; exit 42");
   assert.equal(status, 42);
   assert.match(stderr, /no display/);
+});
+
+test("Meld shows which commit a changed submodule points to", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  const [first, second] = ["1", "2"].map(digit => digit.repeat(40));
+  run("update-index", "--add", "--cacheinfo", `160000,${first},sub module`);
+  run("commit", "-qm", "Add submodule");
+  run("switch", "-qc", "feature");
+  run("update-index", "--cacheinfo", `160000,${second},sub module`);
+  run("commit", "-qm", "Move submodule");
+  const { seen } = openMeld(t, folder, await findBranchBase(git), 'cat "$1/sub module" "$2/sub module" >"$SEEN"');
+  assert.equal(seen, `Subproject commit ${first}\nSubproject commit ${second}\n`);
+});
+
+test("nothing is left behind when Meld cannot be started", async t => {
+  const { run, commit, git, folder } = repository(t, "main");
+  run("switch", "-qc", "feature");
+  commit({ "new.txt": "a\n" });
+  const { status, left } = openMeld(t, folder, await findBranchBase(git), "exit 0", { setsid: "exit 127" });
+  assert.equal(status, 127);
+  assert.deepEqual(left, []);
 });

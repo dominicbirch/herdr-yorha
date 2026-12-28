@@ -25,10 +25,13 @@ export async function findBranchBase(git) {
   throw new Error("No main or master branch shares history with this branch");
 }
 
-export async function committedChanges(git, { commit, head }) {
-  const range = [commit, head], stats = Object.create(null);
-  const fields = (await gitOutput(git, ["diff", "--name-status", "-z", "--no-renames", ...range])).split("\0");
-  addStats(stats, await gitOutput(git, ["diff", "--numstat", "-z", "--no-renames", ...range]));
+// Without a pinned source, Git applies the checkout's uncommitted .gitattributes to committed files.
+const committedDiff = ({ commit, head }) => ["-c", `attr.tree=${head}`, "diff", commit, head];
+
+export async function committedChanges(git, base) {
+  const diff = committedDiff(base), stats = Object.create(null);
+  const fields = (await gitOutput(git, [...diff, "--name-status", "-z", "--no-renames"])).split("\0");
+  addStats(stats, await gitOutput(git, [...diff, "--numstat", "-z", "--no-renames"]));
   const files = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const path = fields[i + 1];
@@ -41,7 +44,13 @@ export function sameComparison(one, other) {
   return Boolean(one && other) && one.ref === other.ref && one.commit === other.commit && one.head === other.head;
 }
 
-// A deleted file's path also matches everything in a folder that replaced it. Git lists the file itself first.
+export function fileDiffArguments(path, base, hasHead) {
+  const diff = base ? committedDiff(base) : ["diff", ...(hasHead ? ["HEAD"] : [])];
+  // Ignoring diff.orderFile keeps a file ahead of anything in a folder that replaced it.
+  return ["--literal-pathspecs", ...diff, "--no-renames", "-O/dev/null", "--no-ext-diff", "--no-textconv", "--no-color", "--", path];
+}
+
+// A deleted file's path also matches everything in a folder that replaced it.
 export function firstFileDiff(diff) {
   const lines = diff.replace(/\n$/, "").split("\n");
   const next = lines.findIndex(line => line.startsWith("diff --git ") && line !== lines[0]);

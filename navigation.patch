@@ -508,7 +508,7 @@
 @@ -2,4 +2,6 @@
  import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
  import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
-+import { addStats, committedChanges, findBranchBase, firstFileDiff, sameComparison } from "./branch.js";
++import { addStats, committedChanges, fileDiffArguments, findBranchBase, firstFileDiff, sameComparison } from "./branch.js";
 +import { meldArguments } from "./meld.js";
 
  // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -639,7 +639,7 @@
        }
      } else {
 -      const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
-+      const r = await exec("git", [...READ, "--literal-pathspecs", "diff", ...(base ? [base.commit, base.head] : this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
++      const r = await exec("git", [...READ, ...fileDiffArguments(path, base, this.hasHead)], { cwd: root, on });
        if (r.code !== 0) throw new Error(r.stderr);
 -      const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
 +      const all = firstFileDiff(r.stdout), first = all.findIndex((l) => l.startsWith("@@"));
