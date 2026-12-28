@@ -26,7 +26,7 @@ class PairChatTest(unittest.TestCase):
         self.assertFalse([key for key in env if key.startswith(("HC_", "HERDR_"))])
         self.assertEqual(env["EDITOR"], "vi")
 
-    def open_group(self, panes, agents, recorded=()):
+    def open_group(self, panes, agents, recorded=None):
         """Open the chat, then run one status poll for each list of panes. Returns the steps taken."""
         polls, steps = iter(panes), Mock()
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"),
@@ -34,7 +34,7 @@ class PairChatTest(unittest.TestCase):
               patch.object(pair_chat.Session, "agents", return_value=agents),
               patch.object(pair_chat.Session, "panes", side_effect=lambda: next(polls)),
               patch.object(pair_chat.Session, "runs_chat", side_effect=lambda pane: pane["program"] == pair_chat.CHAT),
-              patch.object(pair_chat.Session, "recorded_panes", return_value=[pane["pane_id"] for pane in recorded]),
+              patch.object(pair_chat.Session, "recorded_panes", return_value=recorded and [pane["pane_id"] for pane in recorded]),
               patch.object(pair_chat.Session, "stop_if_finished"),
               patch.object(pair_chat, "in_layout", return_value=True),
               patch.object(pair_chat.Session, "open_chat", steps.open_chat),
@@ -69,11 +69,18 @@ class PairChatTest(unittest.TestCase):
         steps, _ = self.open_group([[chat, claude, other_codex]] * 3, [self.agent(claude), self.agent(other_codex)], recorded=[codex, claude])
         self.assertEqual(steps, [("show_members", [claude["terminal_id"]]), ("attach", chat["terminal_id"])])
 
-    def test_an_agent_that_appears_later_is_added_to_those_shown(self):
-        chat, codex, claude = self.chat_pane(), self.pane(2), self.pane(3)
-        steps, _ = self.open_group([[chat, codex]] * 2 + [[chat, codex, claude]] * 2, [self.agent(codex)], recorded=[codex, claude])
-        self.assertEqual(steps, [("show_members", [codex["terminal_id"]]), ("attach", chat["terminal_id"]),
-                                 ("show_members", [claude["terminal_id"]])])
+    def test_other_terminals_never_replace_agents_that_have_both_closed(self):
+        chat, shell, other = self.chat_pane(), self.pane(4), self.pane(5)
+        steps, _ = self.open_group([[chat, shell, other]] * 3, [self.agent(other)], recorded=[self.pane(2), self.pane(3)])
+        self.assertEqual(steps, [("attach", chat["terminal_id"])])
+
+    def test_only_the_program_that_runs_the_chat_counts_as_the_chat(self):
+        chat, python = pair_chat.CHAT, "/venv/bin/python"
+        for name, argv, expected in (("herdr-chat", [python, chat, "--effort", "medium"], True), ("herdr-chat", [python, chat], True),
+                                     ("herdr-chat", [python, chat, "resume"], True), ("herdr-chat", [python, chat, "claim"], False),
+                                     ("tail", ["tail", chat], False), ("tail", ["tail", "-f", chat], False)):
+            with self.subTest(argv=argv):
+                self.assertEqual(pair_chat.coordinates_chat({"name": name, "argv": argv}), expected)
 
     def test_the_chats_agents_are_read_from_the_state_it_has_locked(self):
         session = pair_chat.Session(Path("/work"))
@@ -83,7 +90,7 @@ class PairChatTest(unittest.TestCase):
                   patch.object(session, "chat_process", return_value={"pid": os.getpid()})):
                 self.assertEqual(session.recorded_panes(self.chat_pane()), ["w1:p4", "w1:p5"])
             with patch.object(session, "chat_process", return_value={"pid": os.getpid()}):
-                self.assertEqual(session.recorded_panes(self.chat_pane()), [])
+                self.assertIsNone(session.recorded_panes(self.chat_pane()))
 
     def test_panes_without_a_known_program_are_not_the_chat(self):
         session = pair_chat.Session(Path("/work"))
@@ -174,7 +181,7 @@ class PairChatTest(unittest.TestCase):
     def test_a_recovery_label_failure_leaves_the_saved_layout_alone(self):
         root = {"id": "tab", "type": "row", "children": [{"id": "p1", "type": "block", "content": {"terminal": "t1"}}]}
         saved = {"version": 1, "value": {"spaces": [{"id": "s", "tabs": [{"id": "tab", "root": root}]}]}}
-        with patch.object(pair_chat, "core", side_effect=[saved, {"version": 2}, RuntimeError("gone"), {}]) as core:
+        with patch.object(pair_chat, "core", side_effect=[saved, {"version": 2}, {"version": 2}, RuntimeError("gone"), {}]) as core:
             pair_chat.add_to_layout("t1", ["t2", "t3"])
         self.assertEqual(core.call_count, 4)
 
@@ -205,7 +212,7 @@ class PairChatTest(unittest.TestCase):
         def snapshot(version):
             root = {"id": "tab", "type": "row", "children": [{"id": "p1", "type": "block", "content": {"terminal": "t1"}}]}
             return {"version": version, "value": {"spaces": [{"id": "s", "name": "S", "tabs": [{"id": "tab", "root": root}]}]}}
-        replies = [snapshot(1), pair_chat.LayoutConflict(), snapshot(2), {"version": 3}, {}, {}]
+        replies = [snapshot(1), pair_chat.LayoutConflict(), snapshot(2), {"version": 3}, {"version": 3}, {}, {}]
         with patch.object(pair_chat, "core", side_effect=replies) as core:
             pair_chat.add_to_layout("t1", ["t2", "t3"])
         saves = [call.kwargs["version"] for call in core.call_args_list if call.args[0] == "doc.set"]
@@ -213,6 +220,13 @@ class PairChatTest(unittest.TestCase):
         labelled = {call.kwargs["terminal"]: call.kwargs["labels"]
                     for call in core.call_args_list if call.args[0] == "terminal.label"}
         self.assertEqual(labelled, {t: {"herdr.space": "s", "herdr.tab": "tab"} for t in ("t2", "t3")})
+
+    def test_recovery_labels_are_left_alone_when_the_tab_has_moved_since(self):
+        layout = {"spaces": [{"id": "s", "tabs": [{"id": "tab", "root": {"type": "row", "children": [
+            {"id": "p", "type": "block", "content": {"terminal": "t1"}}]}}]}]}
+        with patch.object(pair_chat, "core", side_effect=[{"version": 1, "value": layout}, {"version": 2}, {"version": 3}]) as core:
+            pair_chat.add_to_layout("t1", ["t2", "t3"])
+        self.assertNotIn("terminal.label", [call.args[0] for call in core.call_args_list])
 
     def test_each_member_reports_only_its_own_status(self):
         agents = [{"agent": "codex", "agent_status": "working", "terminal_id": "a"},

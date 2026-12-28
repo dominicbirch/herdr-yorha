@@ -26,6 +26,15 @@ EXPECTED_ENDING = re.compile(r"terminal attach (taken over|ended)|server is shut
 REPORTED_APPS = {"claude": "claude-code"}
 
 
+def coordinates_chat(process):
+    """Agents run herdr-chat commands such as `claim` in their own panes, and those are not the chat."""
+    arguments = process.get("argv", [])
+    if process.get("name") != Path(CHAT).name or CHAT not in arguments[:2]:
+        return False
+    options = arguments[arguments.index(CHAT) + 1:]
+    return not options or options[0].startswith("-") or options[0] in ("start", "resume")
+
+
 class LayoutConflict(RuntimeError):
     def __init__(self):
         super().__init__("The desktop layout kept changing. Open Pair chat again.")
@@ -68,7 +77,7 @@ class Session:
 
     def chat_process(self, pane):
         info = self.call("pane", "process-info", "--pane", pane["pane_id"])["process_info"]
-        return next((process for process in info.get("foreground_processes", []) if CHAT in process.get("argv", [])), None)
+        return next(filter(coordinates_chat, info.get("foreground_processes", [])), None)
 
     def runs_chat(self, pane):
         return self.chat_process(pane) is not None
@@ -79,8 +88,9 @@ class Session:
     def members(self, chat):
         panes = sorted(self.panes(), key=pane_number)
         recorded = self.recorded_panes(chat)
-        members = [pane for pane in panes if pane["pane_id"] in recorded]
-        if not members:
+        if recorded is not None:
+            members = [pane for pane in panes if pane["pane_id"] in recorded]
+        else:
             # herdr-chat records its agents once all are ready, but one may need a sign-in first.
             # It only starts in a tab of its own, so until then the tab's other panes are its agents.
             beside_chat = [pane for pane in panes if pane["tab_id"] == chat["tab_id"] and pane["pane_id"] != chat["pane_id"]]
@@ -88,7 +98,7 @@ class Session:
         return [pane["terminal_id"] for pane in members]
 
     def recorded_panes(self, chat):
-        """The agents' panes in herdr-chat's saved state, found through the lock it holds there while it runs."""
+        """The agents' panes in herdr-chat's saved state, found through the lock it holds there while it runs, or None before that."""
         process = self.chat_process(chat)
         if process:
             for descriptor in Path(f"/proc/{process['pid']}/fd").iterdir():
@@ -96,7 +106,7 @@ class Session:
                     lock = descriptor.readlink()
                     if lock.name == "coordinator.lock":
                         return list(json.loads(lock.with_name("config.json").read_text())["panes"].values())
-        return []
+        return None
 
     def is_running(self):
         try:
@@ -231,12 +241,13 @@ def add_to_layout(chat, members):
         if not tab:
             raise RuntimeError("This terminal has no pane in Herdr Desktop")
         try:
-            core("doc.set", name="herdr-app", version=snapshot["version"], value=snapshot["value"])
+            saved = core("doc.set", name="herdr-app", version=snapshot["version"], value=snapshot["value"])
         except LayoutConflict:
             continue
-        for member in members:
-            with contextlib.suppress(OSError, RuntimeError, ValueError, sp.SubprocessError):  # Only used for recovery.
-                core("terminal.label", terminal=member, labels={"herdr.space": space["id"], "herdr.tab": tab["id"]})
+        with contextlib.suppress(OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError):  # Only used for recovery.
+            if core("doc.get", name="herdr-app")["version"] == saved["version"]:  # Otherwise the tab may have moved.
+                for member in members:
+                    core("terminal.label", terminal=member, labels={"herdr.space": space["id"], "herdr.tab": tab["id"]})
         return
     raise LayoutConflict
 
@@ -283,10 +294,11 @@ def report_group(session, chat, shown):
         nonlocal shown
         if not session.runs_chat(chat):
             return None
-        missing = [member for member in session.members(chat) if member not in shown]
-        if missing:
-            show_members(missing)
-            shown = shown + missing
+        if not shown:
+            started = session.members(chat)
+            if started:
+                show_members(started)
+                shown = started
         return group_status([agent for agent in agents if agent["terminal_id"] in shown])
     return status
 
