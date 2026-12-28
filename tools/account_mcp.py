@@ -106,24 +106,26 @@ class CodexApp:
             upstream, args = "linear.SearchEntities", {"queries": [query], "entityType": "Issue"}
         else:
             upstream, args = "linear.ListIssues", {"view": {"type": "All"}, "orderBy": "updatedAt", "limit": limit}
-        for account in self.account_choices(upstream):
-            response = self.call_app(upstream, {**args, **account})
-            if not needs_reconnection(response):
-                return first_results(response, limit)
-        raise ValueError("Reconnect Linear in ChatGPT, then try again.")
+        response = self.call_app(upstream, {**args, **self.account_choice(upstream)})
+        if needs_reconnection(response):
+            raise ValueError("Reconnect Linear in ChatGPT, then try again.")
+        return first_issues(response, limit) if query else response
 
-    def account_choices(self, upstream):
-        servers = self.request("mcpServerStatus/list", {"limit": 100, "detail": "full"})["data"]
+    def account_choice(self, upstream):
+        servers = self.request("mcpServerStatus/list", {"serverName": "codex_apps", "threadId": self.thread,
+                                                        "detail": "toolsAndAuthOnly"})["data"]
         tools = next((server["tools"] for server in servers if server["name"] == "codex_apps"), {})
         if upstream not in tools:
             raise ValueError("Linear isn't available in Codex, or its tools were renamed.")
         choice = tools[upstream]["inputSchema"]["properties"].get("link_id")
         if choice is None:
-            return [{}]
+            return {}
         # Codex lists the accounts only as JSON inside this description.
         accounts = choice["description"]
         listed, _ = json.JSONDecoder().raw_decode(accounts[accounts.index("["):])
-        return [{"link_id": account["link_id"]} for account in listed]
+        if len(listed) != 1:
+            raise ValueError(f"Codex has {len(listed)} Linear connections. Keep only the one to search in ChatGPT, then try again.")
+        return {"link_id": listed[0]["link_id"]}
 
 
 TELEMETRY = {"search_logs": ("logs", "search"), "search_spans": ("traces", "search"),
@@ -135,24 +137,15 @@ def needs_reconnection(response):
     return bool(apps.get("connector_auth_failure", {}).get("is_auth_failure"))
 
 
-def first_results(response, limit):
-    content = [{**part, "text": shortened(part["text"], limit)} if part.get("type") == "text" else part
-               for part in response.get("content", [])]
-    structured = response.get("structuredContent")
-    return {**response, "content": content, **({"structuredContent": cut(structured, limit)} if structured else {})}
-
-
-def shortened(text, limit):
-    try:
-        return json.dumps(cut(json.loads(text), limit), ensure_ascii=False)
-    except ValueError:
-        return text
-
-
-def cut(found, limit):
-    if isinstance(found, dict) and isinstance(found.get("results"), list):
-        return {**found, "results": found["results"][:limit]}
-    return found
+def first_issues(response, limit):
+    found = response.get("structuredContent")
+    if response.get("isError") or not found:
+        return response
+    # Linear resolves an exact project or initiative identifier even when asked for issues.
+    issues = [entity for entity in found["results"] if entity["type"] == "Issue"]
+    found = {**found, "results": issues[:limit]}
+    # Linear's own text still describes every result, so replace it.
+    return {**response, "content": [{"type": "text", "text": json.dumps(found, ensure_ascii=False)}], "structuredContent": found}
 
 
 class Datadog:

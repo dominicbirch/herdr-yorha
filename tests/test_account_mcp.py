@@ -27,8 +27,9 @@ class AccountMcpTest(unittest.TestCase):
             "server": "codex_apps", "threadId": "test", "tool": "slack.slack_search_channels",
             "arguments": {"keywords": ["fixture"], "limit": 10}})
 
-    def linear(self, *links, expired=()):
-        found = {"results": [{"identifier": f"PLAT-{n}"} for n in range(5)]}
+    def linear(self, *links, expired=False):
+        found = {"results": [{"identifier": "P-PLAT-1", "type": "Project"},
+                             *({"identifier": f"PLAT-{n}", "type": "Issue"} for n in range(5))]}
         accounts = "Choose an account.\n" + json.dumps([{"link_id": link} for link in links]) + "\n"
         properties = {"link_id": {"type": "string", "description": accounts}} if links else {}
         tools = {name: {"inputSchema": {"properties": properties}} for name in ("linear.SearchEntities", "linear.ListIssues")}
@@ -38,31 +39,35 @@ class AccountMcpTest(unittest.TestCase):
 
         def request(method, params):
             if method == "mcpServerStatus/list":
-                return {"data": [{"name": "other", "tools": {}}, {"name": "codex_apps", "tools": tools}]}
+                self.assertEqual(params, {"serverName": "codex_apps", "threadId": "test", "detail": "toolsAndAuthOnly"})
+                return {"data": [{"name": "codex_apps", "tools": tools}]}
             self.calls.append((params["tool"], params["arguments"]))
-            if params["arguments"].get("link_id") in expired:
+            if expired:
                 return {"content": [{"type": "text", "text": "Reconnect the app."}], "isError": True,
                         "_meta": {"_codex_apps": {"connector_auth_failure": {"is_auth_failure": True}}}}
-            return {"content": [{"type": "text", "text": json.dumps(found)}], "structuredContent": found, "isError": False}
+            return {"content": [{"type": "text", "text": "Found P-PLAT-1 and 5 issues"}], "structuredContent": found, "isError": False}
 
         app.request = request
         return app
 
-    def test_linear_search_uses_the_first_signed_in_account_and_keeps_the_limit(self):
-        reply = self.linear("link_old", "link_new", expired=["link_old"]).call("list_issues", {"query": "fixture", "limit": 2})
-        search = {"queries": ["fixture"], "entityType": "Issue"}
-        self.assertEqual(self.calls, [("linear.SearchEntities", {**search, "link_id": "link_old"}),
-                                      ("linear.SearchEntities", {**search, "link_id": "link_new"})])
-        self.assertEqual(len(json.loads(reply["content"][0]["text"])["results"]), 2)
-        self.assertEqual(len(reply["structuredContent"]["results"]), 2)
+    def test_linear_search_returns_only_issues_up_to_the_limit(self):
+        reply = self.linear("link").call("list_issues", {"query": "P-PLAT-1", "limit": 2})
+        self.assertEqual(self.calls, [("linear.SearchEntities", {"queries": ["P-PLAT-1"], "entityType": "Issue", "link_id": "link"})])
+        for found in (json.loads(reply["content"][0]["text"]), reply["structuredContent"]):
+            self.assertEqual([issue["identifier"] for issue in found["results"]], ["PLAT-0", "PLAT-1"])
 
     def test_linear_lists_recent_issues_without_a_query_or_an_account_choice(self):
         self.linear().call("list_issues", {})
         self.assertEqual(self.calls, [("linear.ListIssues", {"view": {"type": "All"}, "orderBy": "updatedAt", "limit": 10})])
 
-    def test_expired_linear_accounts_ask_for_a_reconnection(self):
+    def test_linear_query_is_not_sent_when_the_account_is_ambiguous(self):
+        with self.assertRaisesRegex(ValueError, "2 Linear connections"):
+            self.linear("work", "personal").call("list_issues", {"query": "fixture"})
+        self.assertEqual(self.calls, [])
+
+    def test_expired_linear_account_asks_for_a_reconnection(self):
         with self.assertRaisesRegex(ValueError, "Reconnect Linear in ChatGPT"):
-            self.linear("link_old", expired=["link_old"]).call("list_issues", {"query": "fixture"})
+            self.linear("link", expired=True).call("list_issues", {"query": "fixture"})
 
     def test_datadog_filters_cannot_change_the_cli_operation(self):
         with patch("subprocess.run", return_value=Mock(returncode=0, stdout=b"[]")) as run:
