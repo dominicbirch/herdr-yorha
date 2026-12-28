@@ -1,12 +1,12 @@
 import { image, svg } from "gpui-kit";
-import { agents, panes, run, spaces, theme } from "herdr";
+import { agents, panes, run, spaces, terminals, theme } from "herdr";
 import { agentIcon, button, card, col, empty, fill, layer, line, matches, mono, row, scroll, tag, text, visit } from "./ui.js";
 import { openLauncher, watchTelemetry } from "./launcher.js";
 import { duelEnabled } from "./local.js";
 import { agentLabel } from "./names.js";
+import { agentFamilies, urgencyOrder } from "./families.js";
 
 const labels = { blocked: "Needs you", working: "Working", done: "Done", idle: "Idle" };
-const order = Object.keys(labels);
 
 function elapsed(since) {
   if (since == null) return "";
@@ -51,6 +51,14 @@ function sessionRow(agent, pane, context, wide) {
     .child(button("go-" + agent.address, "Focus  →", focus, agent.status === "blocked"));
 }
 
+function familyRows({ agent, children }, rowFor) {
+  const lead = rowFor(agent);
+  if (!children.length) return lead;
+  return col(6).flex_none().child(lead)
+    .child(col(6).ml(22).pl(14).border_l(1.5).border_color(theme().border)
+      .children(children.map(child => familyRows(child, rowFor))));
+}
+
 function shortcuts() {
   const t = theme();
   return scroll("agent-actions")
@@ -88,8 +96,8 @@ export function agentBoard(view, launch) {
     return matches(view.query, a.program?.name, a.app, a.space_name, a.tab_name,
       a.pane_name, a.title, a.address, p?.cwd, p?.branch, labels[a.status]);
   });
-  const shown = all.filter(a => view.status === "all" || a.status === view.status)
-    .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || b.seq - a.seq);
+  const shown = agentFamilies(all.filter(a => view.status === "all" || a.status === view.status), terminals());
+  const rowFor = a => sessionRow(a, byPane.get(a.pane), tabs.get(a.tab), view.width >= 940);
   const wide = view.width >= 1180;
   return col(14).flex_1().min_h(0)
     .child(row().h(36).flex_none().overflow_x_scrollbar()
@@ -106,7 +114,7 @@ export function agentBoard(view, launch) {
     .child(row(22).items_stretch().flex_1().min_h(0)
       .child(col(12).flex_1().min_h(0)
         .child(row(6).flex_none().h(34).overflow_x_scrollbar()
-          .children(["all", ...order].map(status => {
+          .children(["all", ...urgencyOrder].map(status => {
             const count = status === "all" ? all.length : all.filter(a => a.status === status).length;
             return button("filter-" + status, (labels[status] || "All") + "  " + count, (_, cx) => {
               view.status = status;
@@ -114,7 +122,7 @@ export function agentBoard(view, launch) {
             }, status === view.status);
           })))
         .when(!!shown.length, e => e.child(scroll("sessions-" + view.status).pr(3)
-          .children(shown.map(a => sessionRow(a, byPane.get(a.pane), tabs.get(a.tab), view.width >= 940)))))
+          .children(shown.map(family => familyRows(family, rowFor)))))
         .when(!shown.length, e => e.child(empty(
           agents().length ? "No matching sessions" : "No active sessions",
           agents().length ? "Try All or clear the search." : "Start a local task or open a checkout.")))

@@ -31,7 +31,7 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 
 ## See which agent started another
 
-In **Terminals**, a terminal started with `hc run` from another terminal sits under the one that started it, in both the Spaces and Agents lists. Click a child to open it. Panes started by another pane in the same tab are listed under that tab. A child with its own tab moves under its parent's tab when both are in the same space. Tabs you open yourself, and tabs an agent opens with `herdr-app do`, have no recorded parent and stay at the top level.
+In **Terminals**, a terminal started with `hc run` from another terminal sits under the one that started it, in both the Spaces and Agents lists. Click a child to open it. Panes started by another pane in the same tab are listed under that tab. A child with its own tab moves under its parent's tab when both are in the same space. Tabs you open yourself, and tabs an agent opens with `herdr-app do`, have no recorded parent and stay at the top level. The **Agents** board groups agents the same way.
 
 ## Move live terminals between spaces
 
