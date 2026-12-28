@@ -18,6 +18,7 @@ CLONES = {
     "yorha-new-menu": "mods/new-menu",
     "yorha-picker": "mods/picker",
     "yorha-palette": "frame/palette",
+    "yorha-changes": "mods/changes",
 }
 DUEL_COMMANDS = {"yorha." + action for action in (
     "work", "reviews", "review", "watch", "evidence", "statuses", "oncall", "incident", "telemetry")}
@@ -131,6 +132,8 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
         shutil.copyfile(board / "names.js", mods / mod / "names.js")
     for name in ("drop.js", "companion-tabs.js"):
         shutil.copyfile(ROOT / "mods/yorha-side" / name, mods / "yorha-side" / name)
+    for module in ("branch.js", "meld.js"):
+        shutil.copyfile(ROOT / "mods/yorha-changes" / module, mods / "yorha-changes" / module)
     tools = stage / "yorha-tools"
     tools.mkdir()
     for name in ("yorha.py", "pair_chat.py", "companion.py", "browser.py", "browser_mcp.py", "cleanup.py", "memory.py", "models.py", "harness.py", "sandbox.py", "move.py",

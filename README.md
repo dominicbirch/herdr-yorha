@@ -192,7 +192,7 @@ Choose YoRHa in Herdr Desktop. The optional start folder is local to this instal
 
 ### Desktop prerequisites
 
-Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
+Tested with Herdr Desktop 0.1.21. Launch [Herdr Desktop](https://herdr.dev/) once to populate its stock files. Install Python 3.10+, GNU patch and Git. The Changes panel's Branch view needs Git 2.41 or later. Keep `~/.local/bin` on PATH. Personal mode uses `.codex/worktrees` inside the project root for new worktrees. Install your chosen agent clients separately.
 
 For optional session naming, use Linux with readable local process information. Codex needs the system Python package `websocket-client` (Arch `python-websocket-client`), the local app-server control socket, thread writer locks and the supported local state schema. Claude needs Node.js and its session registry. Install the SDK locally with the following command.
 
@@ -216,7 +216,7 @@ For On call, enable `ops-watch` in both clients, authenticate the Datadog EU `pu
 
 Pass `--channel-id` with the Slack channel ID to pin the review watcher to that channel on each install. Otherwise it uses the name. Herdr's saved `yorha.defaultFolder` takes precedence over the initial folder. Keep task worktrees under the sibling `.codex/worktrees` directory. Use `HERDR_APP_HOME` to target another desktop profile.
 
-The installer builds the six navigation mods from Herdr's local copies and `navigation.patch`, checks all seven mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
+The installer builds seven mods from Herdr's local copies and `navigation.patch`, checks all eight mods, then installs only changed files and merges the YoRHa bindings. A patch conflict stops installation before changes. The backup path is printed on each update. To roll back, restore the backed-up files to their corresponding paths and remove only the new files listed in that backup's `added-files.json`. For multiple updates, undo them newest first.
 
 To match the desktop launchers, add `--codex-icon /usr/share/pixmaps/chatgpt.png --claude-icon /usr/share/pixmaps/claude-desktop.png` to the install command. This gives Codex the OpenAI knot on white and Claude Code the white starburst on orange. Either flag works independently. The installer copies the PNGs to Herdr’s personal icon folder under content-specific filenames so Herdr refreshes cached images. Later installs reuse the configured icons.
 
