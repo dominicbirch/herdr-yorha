@@ -8,6 +8,19 @@ function groupBy(items, keyOf) {
   return groups;
 }
 
+function withLines(rows) {
+  const continues = []; // By depth, whether a later row joins the same parent.
+  return rows.toReversed().map(row => {
+    const lines = Array.from({ length: row.depth }, (_, level) => {
+      const joinsLater = continues[level + 1];
+      return level + 1 === row.depth ? (joinsLater ? "├" : "└") : joinsLater ? "│" : "";
+    });
+    continues.length = row.depth + 1;
+    continues[row.depth] = true;
+    return { ...row, lines };
+  }).toReversed();
+}
+
 export function terminalTree(panes, terminals) {
   const parents = new Map(terminals.map(({ address, parent }) => [address, parent]));
   const children = groupBy(terminals, terminal => terminal.parent);
@@ -52,7 +65,7 @@ export function terminalTree(panes, terminals) {
     for (const tab of tabs) if (!startedElsewhere(tab)) placeTab(tab, 0);
     // Two split tabs can each have started the other's terminals.
     for (const tab of tabs) placeTab(tab, 0);
-    return rows;
+    return withLines(rows);
   };
   return { leadPanes, rowsFor };
 }
