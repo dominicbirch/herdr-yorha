@@ -26,6 +26,12 @@ test("a child stays in its own space when its parent is elsewhere", () => {
   assert.deepEqual(tree([{ id: "elsewhere" }], panes, terminals), [[0, "elsewhere"]]);
 });
 
+test("a split tab with children of two tabs stays at the top level", () => {
+  const terminals = [live("a"), live("b"), live("fromA", "a"), live("fromB", "b")];
+  const panes = [{ terminal: "a", tab: "A" }, { terminal: "b", tab: "B" }, { terminal: "fromA", tab: "mixed" }, { terminal: "fromB", tab: "mixed" }];
+  assert.deepEqual(tree([{ id: "A" }, { id: "B" }, { id: "mixed" }], panes, terminals), [[0, "A"], [0, "B"], [0, "mixed"]]);
+});
+
 test("split children are listed under their shared tab", () => {
   const terminals = [live("chat"), live("codex", "chat"), live("claude", "chat"), live("helper", "codex")];
   const panes = ["codex", "claude", "chat"].map(terminal => ({ terminal, tab: "pair" }));

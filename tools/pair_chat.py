@@ -28,11 +28,12 @@ REPORTED_APPS = {"claude": "claude-code"}
 
 def coordinates_chat(process):
     """Agents run herdr-chat commands such as `claim` in their own panes, and those are not the chat."""
-    arguments = process.get("argv", [])
-    if process.get("name") != Path(CHAT).name or CHAT not in arguments[:2]:
+    program, arguments = Path(CHAT).name, process.get("argv", [])
+    script = next((index for index, argument in enumerate(arguments[:2]) if Path(argument).name == program), None)
+    if process.get("name") != program or script is None:
         return False
-    options = arguments[arguments.index(CHAT) + 1:]
-    return not options or options[0].startswith("-") or options[0] in ("start", "resume")
+    options = arguments[script + 1:]
+    return not options or options[0].startswith("-") or options[0] in ("start", "resume", "recover", "ui")
 
 
 class LayoutConflict(RuntimeError):

@@ -37,8 +37,8 @@ export function terminalTree(panes, terminals) {
     const shownTabs = new Map(tabs.map(tab => [tab.id, tab]));
     const leadsOf = tab => leads.get(tab.id) ?? [];
     const startedElsewhere = tab => {
-      const own = leadsOf(tab);
-      return own.length > 0 && own.every(({ terminal }) => shownTabs.has(parentTabOf(terminal)));
+      const parentTabs = new Set(leadsOf(tab).map(({ terminal }) => parentTabOf(terminal)));
+      return parentTabs.size === 1 && shownTabs.has([...parentTabs][0]);
     };
 
     const rows = [];

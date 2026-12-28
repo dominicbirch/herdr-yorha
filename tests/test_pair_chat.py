@@ -77,7 +77,8 @@ class PairChatTest(unittest.TestCase):
     def test_only_the_program_that_runs_the_chat_counts_as_the_chat(self):
         chat, python = pair_chat.CHAT, "/venv/bin/python"
         for name, argv, expected in (("herdr-chat", [python, chat, "--effort", "medium"], True), ("herdr-chat", [python, chat], True),
-                                     ("herdr-chat", [python, chat, "resume"], True), ("herdr-chat", [python, chat, "claim"], False),
+                                     ("herdr-chat", [python, chat, "resume"], True), ("herdr-chat", [python, chat, "recover"], True),
+                                     ("herdr-chat", [python, "/venv/bin/herdr-chat", "--effort"], True), ("herdr-chat", [python, chat, "claim"], False),
                                      ("tail", ["tail", chat], False), ("tail", ["tail", "-f", chat], False)):
             with self.subTest(argv=argv):
                 self.assertEqual(pair_chat.coordinates_chat({"name": name, "argv": argv}), expected)
