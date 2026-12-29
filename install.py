@@ -21,7 +21,7 @@ CLONES = {
     "yorha-changes": "mods/changes",
 }
 DUEL_COMMANDS = {"yorha." + action for action in (
-    "work", "reviews", "review", "watch", "evidence", "statuses", "oncall", "incident", "telemetry")}
+    "work", "reviews", "review", "watch", "evidence", "statuses", "state", "oncall", "incident", "telemetry")}
 EXECUTABLES = {Path("yorha-tools/yorha.py"), Path("yorha-tools/pair_chat.py")}
 
 

@@ -39,7 +39,7 @@ import { loadDetail, workBoard, repoList } from "./work.js";
 import { StatusMenu } from "./status.js";
 import { reviews } from "./reviews.js";
 import { defaultFolder, duelEnabled, startFolder } from "./local.js";
-import { startup } from "./tasks.js";
+import { localTab, startup, stateTabName } from "./tasks.js";
 import { Launcher, localTool, openLauncher, watchTelemetry } from "./launcher.js";
 import { agentBoard } from "./agents.js";
 import { nameChanges, nameSnapshot } from "./names.js";
@@ -70,6 +70,31 @@ function newTab() {
   if (!space) return newSpace("");
   visit("terminal");
   run("tab.new", { space: space.id });
+}
+
+function showState() {
+  const tab = localTab(spaces(), stateTabName);
+  if (!tab) return localTool(stateTabName, ["state"]);
+  visit("terminal");
+  run("tab.select", { id: tab });
+}
+
+function brand(compact) {
+  const t = theme();
+  const mark = row(6)
+    .id("brand")
+    .h(32)
+    .flex_none()
+    .child(glyph("mods/yorha/mark.svg", t.accent, 23))
+    .when(!compact, (e) => e.child(mono("YoRHa", t.accent, 15).font_semibold()).child(mono("042", t.dim, 10)));
+  if (!duelEnabled) return mark;
+  return mark
+    .px(6)
+    .rounded(3)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .on_click(showState)
+    .tooltip("What 2B is working on");
 }
 
 function launch(action, width, cx) {
@@ -131,13 +156,8 @@ function nav(view) {
     .bg(t.chrome)
     .px(16)
     .overflow_x_scrollbar()
-    .child(glyph("mods/yorha/mark.svg", t.accent, 23))
-    .when(!compact, (e) =>
-      e
-        .child(mono("YoRHa", t.accent, 15).font_semibold())
-        .child(mono("042", t.dim, 10))
-        .child(div().w(16)),
-    );
+    .child(brand(compact))
+    .when(!compact, (e) => e.child(div().w(16)));
   visiblePages.forEach(([key, label]) => {
     const i = Object.keys(pages).indexOf(key);
     strip.child(
@@ -236,6 +256,7 @@ export default class YoRHa extends View {
           else if (key === "newtab") newTab();
           else if (key === "browser") localTool("Browser", ["pane"]);
           else if (["local", "remote", "pi", "opencode"].includes(key)) openLauncher(key);
+          else if (duelEnabled && key === "state") showState();
           else if (duelEnabled && key === "companion") localTool("2B", ["companion", "--pet"]);
           else if (key === "cleanup") localTool("Worktree cleanup", ["cleanup"]);
           else if (duelEnabled && key === "telemetry") watchTelemetry();

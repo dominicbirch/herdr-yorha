@@ -6,6 +6,7 @@
   ],
   "palette": [
     {"title": "Browser and visuals", "command": "yorha.browser", "words": "preview localhost html"},
+    {"title": "What 2B is working on", "command": "yorha.state", "words": "state panel coding jobs loop"},
     {"title": "Delegate locally…", "command": "yorha.local", "words": "offline qwen kimi wan ltx memory"},
     {"title": "Review worktree cleanup", "command": "yorha.cleanup", "words": "checkouts unused merged"},
     {"title": "Phone access…", "command": "yorha.remote", "words": "remote control codex claude tailscale ssh"},

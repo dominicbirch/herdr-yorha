@@ -29,6 +29,11 @@ function reviewers(pr) {
 }
 
 export const watcherName = "#review-queue";
+export const stateTabName = "2B state";
+
+export function localTab(spaces, name) {
+  return spaces.filter(s => !s.machine).flatMap(s => s.tabs || []).find(t => t.name === name)?.id;
+}
 
 function watcher(channel) {
   const common = [
