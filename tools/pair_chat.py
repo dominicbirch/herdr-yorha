@@ -1,25 +1,34 @@
 #!/usr/bin/python3 -I
 """Show a herdr-chat group as Herdr Desktop panes. A windowless Herdr session runs its terminals."""
 import contextlib
+from dataclasses import dataclass
+from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess as sp
 import sys
+import textwrap
 import threading
 import time
 import uuid
 
 HERDR = str(Path.home() / ".local/bin/herdr")
 CHAT = str(Path.home() / ".local/bin/herdr-chat")
+SAVED_CHATS = Path.home() / ".local/state/herdr-group-chat"
+CODEX_MODEL = "gpt-6.3-astra"
+CLAUDE_MODEL = "claude-opus-5-6"
 SERVER_START_SECONDS = 10
+SERVER_STOP_SECONDS = 10
 LAYOUT_WAIT_SECONDS = 30
 MEMBER_COUNT = 2
 MEMBER_HEIGHT = 0.75
 STATUS_POLL_SECONDS = 2
 LAYOUT_ATTEMPTS = 5
+TITLE_WIDTH = 60
 STATUS_URGENCY = ("blocked", "working", "done", "idle")
 # Herdr exits with 1 for these too, so only its message separates them from failures.
 EXPECTED_ENDING = re.compile(r"terminal attach (taken over|ended)|server is shutting down|terminal \S+ exited")
@@ -50,6 +59,64 @@ def session_name(folder):
     return f"pair-{slug}-{hashlib.sha256(str(folder).encode()).hexdigest()[:6]}"
 
 
+@dataclass
+class Conversation:
+    state: Path
+    messages: int
+    title: str
+    last_message: datetime
+
+
+def one_line(text):
+    return "".join(filter(str.isprintable, " ".join(text.split())))
+
+
+def saved_conversations(session):
+    """The chats herdr-chat can resume in this session, newest first."""
+    found = []
+    for config in SAVED_CHATS.glob("*/config.json"):
+        with contextlib.suppress(OSError, ValueError, KeyError):  # herdr-chat cannot resume a damaged chat either.
+            chat = json.loads(config.read_text())
+            if (chat.get("cwd"), chat.get("herdr_socket")) != (str(session.folder), str(session.socket)) or chat.get("archived"):
+                continue
+            messages = [json.loads(line) for line in config.with_name("transcript.jsonl").read_text().splitlines()]
+            if messages and every_agent_has_a_session(config.parent, chat):
+                found.append(Conversation(config.parent, len(messages), one_line(chat.get("name") or messages[0]["text"]),
+                                          datetime.fromtimestamp(messages[-1]["time"])))
+    return sorted(found, key=lambda conversation: conversation.last_message, reverse=True)
+
+
+def every_agent_has_a_session(state, chat):
+    """Codex only gets a session id with its first message, and herdr-chat cannot resume an agent without one."""
+    progress = state / "progress.json"
+    known = {agent for agent, saved in (json.loads(progress.read_text()) if progress.exists() else {}).items() if saved.get("session")}
+    known |= {event["agent"] for event in saved_events(state) if event["kind"] == "session_learned"}
+    return all(identity.get("session") or agent in known for agent, identity in chat["identity"].items())
+
+
+def saved_events(state):
+    complete_lines = (state / "events.jsonl").read_text().rpartition("\n")[0].splitlines()
+    return list(map(json.loads, complete_lines))
+
+
+def choose_conversation(session):
+    """The saved chat to resume, or None for a new one."""
+    saved = saved_conversations(session)
+    if not saved:
+        return None
+    print(f"\n  Saved chats in {session.folder.name}\n")
+    for number, chat in enumerate(saved, 1):
+        title = textwrap.shorten(chat.title, TITLE_WIDTH, placeholder="…")
+        print(f"  {number:>2}  {chat.last_message:%d %b %H:%M}  {chat.messages:>4} messages  {title}")
+    choices = {str(number): chat.state for number, chat in enumerate(saved, 1)}
+    while True:
+        answer = input("\n  Number to resume, or Enter for a new chat: ").strip()
+        if not answer:
+            return None
+        if answer in choices:
+            return choices[answer]
+
+
 def pane_number(pane):
     return int(pane["pane_id"].rpartition(":p")[2])
 
@@ -58,6 +125,7 @@ class Session:
     def __init__(self, folder):
         self.folder = folder
         self.name = session_name(folder)
+        self.socket = Path.home() / ".config/herdr/sessions" / self.name / "herdr.sock"
         # Nested agents must not report themselves as the outer app's terminal.
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HC_", "HERDR_"))}
 
@@ -99,13 +167,15 @@ class Session:
         return [pane["terminal_id"] for pane in members]
 
     def recorded_panes(self, chat):
-        """The agents' panes in herdr-chat's saved state, found through the lock it holds there while it runs, or None before that."""
+        """The agents' panes in herdr-chat's saved state, found through the lock it holds there while it runs.
+
+        None until they are ready, because a resumed chat's state lists its previous panes before that."""
         process = self.chat_process(chat)
         if process:
             for descriptor in Path(f"/proc/{process['pid']}/fd").iterdir():
                 with contextlib.suppress(FileNotFoundError):  # Descriptors close while they are being listed.
                     lock = descriptor.readlink()
-                    if lock.name == "coordinator.lock":
+                    if lock.name == "coordinator.lock" and agents_ready(lock.parent, process["pid"]):
                         return list(json.loads(lock.with_name("config.json").read_text())["panes"].values())
         return None
 
@@ -116,6 +186,14 @@ class Session:
         except RuntimeError:
             return False
 
+    def forget_previous_chat(self):
+        """Herdr would otherwise restore it without its coordinator. A session that is still closing refuses this."""
+        deadline = time.monotonic() + SERVER_STOP_SECONDS
+        while "is running" in self.manage("delete").stderr:
+            if time.monotonic() > deadline:
+                raise RuntimeError("The previous chat is still closing. Open Pair chat again.")
+            time.sleep(0.2)
+
     def start(self):
         sp.Popen(self.command("server"), env=self.env, cwd=self.folder, start_new_session=True,
                  stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
@@ -125,10 +203,20 @@ class Session:
                 raise RuntimeError(f"Herdr session {self.name} did not start")
             time.sleep(0.2)
 
-    def open_chat(self):
+    def running_chat(self):
+        if not self.is_running():
+            return None
+        agents = self.agents()
+        chat = self.find_chat()
+        if agents and not chat:
+            raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {self.name}")
+        return chat
+
+    def open_chat(self, conversation=None):
+        chat = (f"{CHAT} resume --state-dir {shlex.quote(str(conversation))}" if conversation else
+                f"{CHAT} --codex-model {CODEX_MODEL} --claude-model {CLAUDE_MODEL} --effort medium")
         workspace = self.call("workspace", "create", "--cwd", str(self.folder), "--label", "Pair chat", "--focus")
-        self.call("pane", "run", workspace["root_pane"]["pane_id"],
-                  f"{CHAT} --effort medium && {HERDR} session stop {self.name}")
+        self.call("pane", "run", workspace["root_pane"]["pane_id"], f"{chat} && {HERDR} session stop {self.name}")
         return workspace["root_pane"]
 
     def attach(self, terminal, status):
@@ -177,7 +265,11 @@ class Session:
             self.manage("stop")
 
     def manage(self, action):
-        sp.run([HERDR, "session", action, self.name], env=self.env, capture_output=True, timeout=30)
+        return sp.run([HERDR, "session", action, self.name], env=self.env, capture_output=True, text=True, timeout=30)
+
+
+def agents_ready(state, pid):
+    return any(event["kind"] == "ui_start" and event["pid"] == pid for event in saved_events(state))
 
 
 def write_status(report):
@@ -275,14 +367,13 @@ def open_group():
         raise RuntimeError("Open Pair chat from Herdr Desktop")
     wait_for_own_pane()
     session = Session(Path.cwd().resolve())
-    if not session.is_running():
-        session.manage("delete")  # Herdr would otherwise restore the previous chat without its coordinator.
-        session.start()
-    agents = session.agents()
-    chat = session.find_chat()
-    if agents and not chat:
-        raise RuntimeError(f"The chat has closed, but its agents are still running. To end them, run: herdr session stop {session.name}")
-    chat = chat or session.open_chat()
+    chat = session.running_chat()
+    if not chat:
+        conversation = choose_conversation(session)
+        if not session.is_running():
+            session.forget_previous_chat()
+            session.start()
+        chat = session.running_chat() or session.open_chat(conversation)  # Another tab may have opened it meanwhile.
     members = session.members(chat)
     if members:
         show_members(members)  # Before taking over the chat, so a failure leaves the previous view working.

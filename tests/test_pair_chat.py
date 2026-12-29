@@ -1,5 +1,7 @@
 import contextlib
+from datetime import datetime
 import io
+import json
 import operator
 import os
 from pathlib import Path
@@ -26,7 +28,7 @@ class PairChatTest(unittest.TestCase):
         self.assertFalse([key for key in env if key.startswith(("HC_", "HERDR_"))])
         self.assertEqual(env["EDITOR"], "vi")
 
-    def open_group(self, panes, agents, recorded=None):
+    def open_group(self, panes, agents, recorded=None, conversation=None):
         """Open the chat, then run one status poll for each list of panes. Returns the steps taken."""
         polls, steps = iter(panes), Mock()
         with (patch.dict(os.environ, HC_TERMINAL_ID="t1"),
@@ -37,6 +39,7 @@ class PairChatTest(unittest.TestCase):
               patch.object(pair_chat.Session, "recorded_panes", return_value=recorded and [pane["pane_id"] for pane in recorded]),
               patch.object(pair_chat.Session, "stop_if_finished"),
               patch.object(pair_chat, "in_layout", return_value=True),
+              patch.object(pair_chat, "choose_conversation", return_value=conversation),
               patch.object(pair_chat.Session, "open_chat", steps.open_chat),
               patch.object(pair_chat, "show_members", steps.show_members),
               patch.object(pair_chat.Session, "attach", steps.attach)):
@@ -87,11 +90,106 @@ class PairChatTest(unittest.TestCase):
         session = pair_chat.Session(Path("/work"))
         with tempfile.TemporaryDirectory() as state:
             Path(state, "config.json").write_text('{"panes": {"codex": "w1:p4", "claude": "w1:p5"}}')
+            Path(state, "events.jsonl").write_text(json.dumps({"kind": "ui_start", "pid": os.getpid()}) + '\n{"kind": "still being wr')
             with (open(Path(state, "coordinator.lock"), "a"),
                   patch.object(session, "chat_process", return_value={"pid": os.getpid()})):
                 self.assertEqual(session.recorded_panes(self.chat_pane()), ["w1:p4", "w1:p5"])
             with patch.object(session, "chat_process", return_value={"pid": os.getpid()}):
                 self.assertIsNone(session.recorded_panes(self.chat_pane()))
+
+    def test_a_resuming_chat_still_records_the_panes_of_its_previous_run(self):
+        session = pair_chat.Session(Path("/work"))
+        with tempfile.TemporaryDirectory() as state:
+            Path(state, "config.json").write_text('{"panes": {"codex": "w1:p2", "claude": "w1:p3"}}')
+            Path(state, "events.jsonl").write_text(json.dumps({"kind": "ui_start", "pid": os.getpid() + 1}) + "\n")
+            with (open(Path(state, "coordinator.lock"), "a"),
+                  patch.object(session, "chat_process", return_value={"pid": os.getpid()})):
+                self.assertIsNone(session.recorded_panes(self.chat_pane()))
+
+    @staticmethod
+    def save_chat(states, number, folder, messages, **config):
+        state = Path(states, number)
+        state.mkdir()
+        socket = pair_chat.Session(Path(folder)).socket
+        identity = {"codex": {"session": None}, "claude": {"session": "c1"}}
+        (state / "config.json").write_text(json.dumps({"cwd": folder, "herdr_socket": str(socket), "identity": identity, **config}))
+        (state / "progress.json").write_text('{"codex": {"session": "x1"}}')
+        (state / "events.jsonl").write_text("")
+        (state / "transcript.jsonl").write_text("".join(
+            json.dumps({"time": time, "text": text}) + "\n" for time, text in messages))
+        return state
+
+    def test_saved_conversations_are_this_folders_resumable_ones_newest_first(self):
+        with tempfile.TemporaryDirectory() as states, patch.object(pair_chat, "SAVED_CHATS", Path(states)):
+            older = self.save_chat(states, "1", "/work", [(100, "Build\n a \x1b[31mgame")])
+            newer = self.save_chat(states, "2", "/work", [(50, "Fix it"), (200, "Done")], name="Fixes")
+            self.save_chat(states, "3", "/elsewhere", [(300, "Another folder")])
+            self.save_chat(states, "4", "/work", [])
+            self.save_chat(states, "5", "/work", [(300, "Put away")], archived=True)
+            self.save_chat(states, "6", "/work", [(300, "Started in another Herdr session")], herdr_socket="/other.sock")
+            Path(states, "7").mkdir()
+            Path(states, "7/config.json").write_text("{")
+            found = pair_chat.saved_conversations(pair_chat.Session(Path("/work")))
+        self.assertEqual([(chat.state, chat.messages, chat.title) for chat in found],
+                         [(newer, 2, "Fixes"), (older, 1, "Build a [31mgame")])
+        self.assertEqual(found[0].last_message, datetime.fromtimestamp(200))
+
+    def test_a_chat_is_only_offered_once_every_agent_has_a_session(self):
+        learned = '{"kind": "session_learned", "agent": "codex", "session": "x1"}\n'
+        for progress, events, offered in (('{"codex": {"session": "x1"}}', "", 1), ("{}", learned, 1), ("{}", "", 0), (None, "", 0)):
+            with (self.subTest(progress=progress, events=events), tempfile.TemporaryDirectory() as states,
+                  patch.object(pair_chat, "SAVED_CHATS", Path(states))):
+                state = self.save_chat(states, "1", "/work", [(100, "Hello")])
+                (state / "events.jsonl").write_text(events)
+                (state / "progress.json").write_text(progress) if progress else (state / "progress.json").unlink()
+                self.assertEqual(len(pair_chat.saved_conversations(pair_chat.Session(Path("/work")))), offered)
+
+    def test_the_person_chooses_between_a_saved_and_a_new_conversation(self):
+        saved = [pair_chat.Conversation(Path("/s/2"), 465, "Build a game", datetime(2026, 12, 29, 1, 47)),
+                 pair_chat.Conversation(Path("/s/1"), 15, "Fix it", datetime(2026, 12, 21, 12, 18))]
+        for answers, chosen in ((["1"], Path("/s/2")), ([" 2 "], Path("/s/1")), ([""], None), (["3", "0", "x", "²", "2"], Path("/s/1"))):
+            with (self.subTest(answers=answers), patch.object(pair_chat, "saved_conversations", return_value=saved),
+                  patch("builtins.input", side_effect=answers) as asked, contextlib.redirect_stdout(io.StringIO()) as shown):
+                self.assertEqual(pair_chat.choose_conversation(pair_chat.Session(Path("/work"))), chosen)
+                self.assertEqual(asked.call_count, len(answers))
+                self.assertIn("29 Dec 01:47", shown.getvalue())
+                self.assertIn("465 messages", shown.getvalue())
+
+    def test_nothing_is_asked_without_a_saved_conversation(self):
+        with patch.object(pair_chat, "saved_conversations", return_value=[]), patch("builtins.input") as asked:
+            self.assertIsNone(pair_chat.choose_conversation(pair_chat.Session(Path("/work"))))
+        asked.assert_not_called()
+
+    def test_the_chosen_conversation_is_opened(self):
+        chat = self.chat_pane()
+        steps, _ = self.open_group([[], [], [chat]], [], conversation=Path("/s/2"))
+        self.assertEqual(steps, [("open_chat", Path("/s/2")), ("attach", chat["terminal_id"])])
+
+    def test_a_previous_chat_that_is_still_closing_is_waited_for(self):
+        session = pair_chat.Session(Path("/work"))
+        closing, gone = Mock(stderr='{"error":{"message":"session pair-work is running; stop it before deleting"}}'), Mock(stderr="")
+        with patch.object(session, "manage", side_effect=[closing, closing, gone]) as manage, patch.object(pair_chat.time, "sleep"):
+            session.forget_previous_chat()
+        self.assertEqual([call.args for call in manage.call_args_list], [("delete",)] * 3)
+        with (patch.object(session, "manage", return_value=closing), patch.object(pair_chat, "SERVER_STOP_SECONDS", -1),
+              self.assertRaisesRegex(RuntimeError, "still closing")):
+            session.forget_previous_chat()
+
+    def test_a_chat_opened_elsewhere_while_choosing_is_joined(self):
+        chat = self.chat_pane()
+        steps, _ = self.open_group([[], [chat], [chat]], [], conversation=Path("/s/2"))
+        self.assertEqual(steps, [("attach", chat["terminal_id"])])
+
+    def test_new_chats_use_the_default_models_and_saved_ones_keep_their_own(self):
+        session = pair_chat.Session(Path("/work"))
+        for conversation, command in (
+                (None, "--codex-model gpt-6.3-astra --claude-model claude-opus-5-6 --effort medium"),
+                (Path("/s/my chat"), "resume --state-dir '/s/my chat'")):
+            with (self.subTest(conversation=conversation),
+                  patch.object(session, "call", return_value={"root_pane": self.pane(1)}) as call):
+                session.open_chat(conversation)
+            self.assertEqual(call.call_args.args,
+                             ("pane", "run", "w1:p1", f"{pair_chat.CHAT} {command} && {pair_chat.HERDR} session stop {session.name}"))
 
     def test_panes_without_a_known_program_are_not_the_chat(self):
         session = pair_chat.Session(Path("/work"))
@@ -163,7 +261,7 @@ class PairChatTest(unittest.TestCase):
 
     def test_members_that_start_late_still_join_the_chat(self):
         chat, codex, claude = self.chat_pane(), self.pane(2), self.pane(3)
-        steps, _ = self.open_group([[], [chat], [chat, codex], [chat, codex, claude]], [])
+        steps, _ = self.open_group([[], [], [chat], [chat, codex], [chat, codex, claude]], [])
         self.assertEqual(steps, [("open_chat", None), ("attach", chat["terminal_id"]),
                                  ("show_members", [codex["terminal_id"], claude["terminal_id"]])])
 
