@@ -129,8 +129,6 @@ function launchOptions(action, subject, channel, harnesses) {
     ];
     if (action === "local") rows.push(
       ...codingChoices("pi"),
-      { label: "Wan 2.2", detail: "5B  ·  text or image → video", tool: ["wan"] },
-      { label: "LTX-Video", detail: "2B  ·  image → video", tool: ["ltx"] },
       ...(harnesses.includes("opencode") ? codingChoices("opencode") : []),
       ...(harnesses.includes("companion") ? [
         { label: "2B", detail: "Private engineering chat  ·  /pet to hide", tool: ["companion", "--pet"] },

@@ -1,12 +1,10 @@
 #!/usr/bin/python3 -I
 import argparse
 import json
-import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
@@ -17,9 +15,8 @@ from cleanup import cleanup
 import companion
 from knowledge import local_voice
 from memory import memory, project, setup
-from models import MODELS, REASONING_TOKENS, complete, gpu
+from models import MODELS, REASONING_TOKENS, complete
 from remote import REMOTE, remote
-from sandbox import sandbox
 
 
 def root():
@@ -103,55 +100,6 @@ def conversation(model, initial, reasoning):
             document = ""
 
 
-def render_clip(studio, args, prompt, frame, export):
-    runtime = studio / "wan"
-    python = runtime / ".venv/bin/python"
-    shoot = studio / "studio/shoot.py"
-    mounts = ["--bind", export, "/export"]
-    for path in (runtime / ".venv", runtime / "python", runtime / "ComfyUI", shoot, studio / "studio/alternate.py"):
-        if not path.exists() or path.is_symlink():
-            raise ValueError(f"Missing or linked studio component: {path.name}")
-        mounts.extend(["--ro-bind", path, path])
-    for name in ("input", "output", ".git"):
-        path = runtime / "ComfyUI" / name
-        if path.is_dir():
-            mounts.extend(["--tmpfs", path])
-    cmd = [python, "-Bs", "-u", shoot, "--new", "/export/clip.mp4", "--model", args.command,
-           "--prompt", prompt, "--shape", args.shape, "--frames", str(args.frames)]
-    if frame:
-        image = Path(frame).expanduser().resolve(strict=True)
-        if not image.is_file():
-            raise ValueError("Choose a regular file for the first frame.")
-        mounts.extend(["--ro-bind", image, "/first-frame"])
-        cmd.extend(["--image", "/first-frame"])
-    scope = ["/usr/bin/systemd-run", "--user", "--scope", "--quiet",
-             "-p", "MemoryHigh=13824M", "-p", "MemoryMax=15G", "-p", "MemorySwapMax=2G"]
-    session = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
-    subprocess.run([*scope, *sandbox(cmd, mounts, gpu=True)], check=True, env=session, stdin=subprocess.DEVNULL)
-
-
-def video(args):
-    studio = root() / "Last-Click"
-    if not (studio / "studio/shoot.py").is_file():
-        raise ValueError("Local Wan / LTX studio unavailable.")
-    prompt = args.prompt or input("Describe the shot › ").strip()
-    image = args.image
-    if not args.prompt and not image:
-        image = input("First frame path (required for LTX) › ").strip()
-    if not prompt or (args.command == "ltx" and not image):
-        raise ValueError("Enter a motion prompt and include a first frame for LTX.")
-    output = Path(args.output or input("New .mp4 output path › ").strip()).expanduser().absolute()
-    if output.exists() or output.is_symlink() or output.suffix.lower() != ".mp4":
-        raise ValueError("Choose a new .mp4 path.")
-    with gpu(), tempfile.TemporaryDirectory(dir=output.parent) as export:
-        render_clip(studio, args, prompt, image, export)
-        clip = Path(export) / "clip.mp4"
-        if clip.is_symlink() or not clip.is_file() or not clip.stat().st_size:
-            raise ValueError("The studio produced no regular video file.")
-        os.link(clip, output, follow_symlinks=False)
-    print(output)
-
-
 def main():
     if Path(sys.argv[0]).name == "terminal-browser":
         return terminal_browser(sys.argv[1:])
@@ -191,13 +139,6 @@ def main():
         cmd.add_argument("prompt", nargs="?", default="")
         if name == "ask":
             cmd.add_argument("--no-memory", action="store_true", help="Skip project note retrieval")
-    for name in ["wan", "ltx"]:
-        cmd = commands.add_parser(name)
-        cmd.add_argument("--output")
-        cmd.add_argument("--image")
-        cmd.add_argument("--prompt")
-        cmd.add_argument("--shape", choices=["landscape", "portrait", "scope"], default="landscape")
-        cmd.add_argument("--frames", type=int, choices=[33, 49, 65, 81, 97, 121], default=65)
     mem = commands.add_parser("memory")
     mem.add_argument("action", choices=["setup", "save", "recall", "list", "forget"])
     mem.add_argument("text", nargs="?", default="")
@@ -261,8 +202,6 @@ def main():
         if not prompt.strip() or len(prompt) > 12000:
             raise ValueError("Use 1–12,000 characters for a local task.")
         answer(args.model, prompt, [], recall=not args.no_memory, reasoning=args.reasoning)
-    else:
-        video(args)
 
 
 if __name__ == "__main__":

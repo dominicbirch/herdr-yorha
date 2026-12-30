@@ -22,7 +22,7 @@ test("remote launcher only forwards a local terminal ID to phone instructions", 
 
 test("offline delegation keeps tool commands separate from normal agent sessions", () => {
   assert.deepEqual(choices("local").map(r => r.tool), [
-    ["chat", "qwen"], ["chat", "kimi"], ["pi", "qwen"], ["pi", "kimi"], ["pi", "--context", "32768", "qwen"], ["wan"], ["ltx"],
+    ["chat", "qwen"], ["chat", "kimi"], ["pi", "qwen"], ["pi", "kimi"], ["pi", "--context", "32768", "qwen"],
   ]);
   const subject = "PLAT-10 · handle spaces and $(date)";
   const plans = choices("outline", subject);
@@ -57,8 +57,8 @@ test("local harness shortcuts choose only the selected offline agent and model",
     assert.deepEqual(choices(agent).map(row => row.tool), [[agent, "qwen"], [agent, "kimi"], [agent, "--context", "32768", "qwen"]]);
   }
   const tools = choices("local", "", "", ["pi", "opencode"]).map(row => row.tool);
-  assert.deepEqual(tools.slice(0, 7), choices("local").map(row => row.tool));
-  assert.deepEqual(tools.slice(7), choices("opencode").map(row => row.tool));
+  assert.deepEqual(tools.slice(0, 5), choices("local").map(row => row.tool));
+  assert.deepEqual(tools.slice(5), choices("opencode").map(row => row.tool));
 });
 
 const target = {
@@ -160,9 +160,9 @@ test("reasoning applies to Qwen4 and 2B only, without moving other launchers", (
   assert.deepEqual(choices("outline", "qwen", "", [], "high")[1].tool[1], "kimi");
 });
 
-test("the new assistant has its own key beyond the first nine rows", async () => {
+test("the new assistant has its own key after the numbered rows", async () => {
   const { choiceKey } = await import("../mods/yorha/tasks.js");
   const rows = choices("local", "", "", ["pi", "opencode", "companion"]);
-  assert.deepEqual(rows.map(choiceKey), ["1","2","3","4","5","6","7","8","9","0","b"]);
+  assert.deepEqual(rows.map(choiceKey), ["1","2","3","4","5","6","7","8","b"]);
   assert.equal(rows.find((row, index) => choiceKey(row, index) === "b").tool[0], "companion");
 });

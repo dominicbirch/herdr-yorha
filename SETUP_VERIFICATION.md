@@ -20,7 +20,7 @@ The V2 score below covers the original setup briefing. The following checks cove
 - Evil OpenCode 1.19.0 read a synthetic project despite deliberately invalid project-level OpenCode settings. Tool events confirmed skill loading, a coding standard lookup and a comment scan. These checks used the local models.
 - An interactive OpenCode session using Qwen4 and a Pi task using Kimi returned the correct sample value with the agent and model in separate sandboxes. The input hash stayed unchanged.
 - Live namespace probes found only loopback, an empty temporary home and no Docker socket. A project write failed. The model saw only the selected weight files. BGE produced 384 values with no GPU devices.
-- LTX used a synthetic first frame and Wan used a text prompt. Each isolated render exported a new 33-frame H.264 file that decoded without errors. Tests also rejected linked output and preserved a concurrently created destination.
+- LTX used a synthetic first frame and Wan used a text prompt. Each isolated render exported a new 33-frame H.264 file that decoded without errors. Tests also rejected linked output and preserved a concurrently created destination. The `yorha wan` and `yorha ltx` commands were removed on 30 Dec 2026.
 
 ## Moving tabs and terminals · 18 Dec 2026
 

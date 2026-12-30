@@ -1,4 +1,3 @@
-import contextlib
 import fcntl
 import json
 import os
@@ -13,7 +12,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import models
-import yorha
 from sandbox import sandbox
 
 
@@ -98,31 +96,6 @@ with socket.socket(socket.AF_UNIX) as listener:
             start.assert_called_once()
             self.assertEqual(start.call_args.args[0][0], "/usr/bin/bwrap")
             self.assertEqual(start.call_args.kwargs["env"], {})
-
-    def test_video_refuses_linked_results_and_existing_destinations(self):
-        script = self.root / "Last-Click/studio/shoot.py"
-        script.parent.mkdir(parents=True)
-        script.touch()
-        dest = self.root / "result.mp4"
-        args = ["yorha", "wan", "--prompt", "gradient", "--output", str(dest)]
-
-        def linked_result(*args):
-            (Path(args[-1]) / "clip.mp4").symlink_to(script)
-
-        def concurrent_result(*args):
-            dest.write_text("existing")
-            (Path(args[-1]) / "clip.mp4").write_text("render")
-
-        with (patch.object(yorha, "root", return_value=self.root), patch.object(sys, "argv", args),
-              patch.object(yorha, "gpu", contextlib.nullcontext), patch.object(yorha, "render_clip") as render):
-            render.side_effect = linked_result
-            with self.assertRaises(ValueError):
-                yorha.main()
-            self.assertFalse(dest.is_symlink())
-            render.side_effect = concurrent_result
-            with self.assertRaises(FileExistsError):
-                yorha.main()
-            self.assertEqual(dest.read_text(), "existing")
 
     @unittest.skipUnless(os.getenv("YORHA_TEST_SANDBOX") == "1", "requires a host with Bubblewrap and user namespaces")
     def test_real_namespace_blocks_host_access_and_workspace_writes(self):

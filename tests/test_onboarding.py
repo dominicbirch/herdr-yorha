@@ -112,6 +112,7 @@ class OnboardingTest(unittest.TestCase):
         code, result = diagnose()
         self.assertEqual(code, 0)
         self.assertNotIn("duel", result)
+        self.assertNotIn("video", result)
         self.assertTrue(result["worktrees"])
         self.assertEqual(diagnose("--require", "worktrees")[0], 1)
         (self.projects / ".codex/worktrees").mkdir(parents=True)
