@@ -33,7 +33,8 @@ def state_page():
     page = Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b/coding-jobs.html"
     if not page.is_file():
         raise ValueError("2B has not written her state page. Check yorha-slack-agent.service.")
-    return str(page)
+    # Why: the page leaves out its solid background only when it is asked to.
+    return page.as_uri() + "?see-through"
 
 
 def local_tab(current):
@@ -139,17 +140,20 @@ def list_tabs(browsers):
             print(instance["key"], tab["id"], ascii(tab["title"]), ascii(tab["url"]))
 
 
-def browser(command, args):
+def open_here(page, *flags):
     env = browser_env()
+    handle = tty_file(os.environ["HC_TERMINAL_ID"])
+    handle.write_text(os.ttyname(0))
+    try:
+        subprocess.run([BROWSER, "open", page, *flags], env=env, check=True)
+    finally:
+        handle.unlink(missing_ok=True)
+
+
+def browser(command, args):
     if command == "pane":
-        page = target(args[0] if args else "")
-        handle = tty_file(os.environ["HC_TERMINAL_ID"])
-        handle.write_text(os.ttyname(0))
-        try:
-            subprocess.run([BROWSER, "open", page], env=env, check=True)
-        finally:
-            handle.unlink(missing_ok=True)
-        return
+        return open_here(target(args[0] if args else ""))
+    env = browser_env()
     browsers = nearby(env)
     if command == "tabs":
         return list_tabs(browsers)
