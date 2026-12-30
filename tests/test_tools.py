@@ -184,37 +184,10 @@ class ToolTest(unittest.TestCase):
         with self.assertRaises(ValueError), models.server("not-a-local-model", []):
             self.fail("Expected missing model")
 
-    def test_motion_delegation(self):
-        with (tempfile.TemporaryDirectory() as root, patch.object(yorha, "root", return_value=Path(root)),
-              patch.object(yorha, "gpu", contextlib.nullcontext), patch.object(yorha.subprocess, "run") as run,
-              contextlib.redirect_stdout(io.StringIO())):
-            studio = Path(root) / "Last-Click"
-            for name in ("wan/.venv", "wan/python", "wan/ComfyUI", "studio"):
-                (studio / name).mkdir(parents=True)
-            for name in ("shoot.py", "alternate.py"):
-                (studio / "studio" / name).touch()
-
-            def render(cmd, **kwargs):
-                export = Path(cmd[cmd.index("/export") - 1])
-                (export / "clip.mp4").write_bytes(b"synthetic")
-
-            run.side_effect = render
-            frame = Path(root) / "frame.png"
-            frame.touch()
-            for name in ["wan", "ltx"]:
-                with patch.object(sys, "argv", ["yorha", name, "--prompt", "A quiet forest", "--output",
-                                               str(Path(root) / (name + ".mp4")), "--image", str(frame)]):
+    def test_video_commands_are_not_offered(self):
+        for name in ["wan", "ltx"]:
+            with (self.subTest(name=name), patch.object(sys, "argv", ["yorha", name, "--help"]),
+                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())):
+                with self.assertRaises(SystemExit) as stopped:
                     yorha.main()
-                    cmd = run.call_args.args[0]
-                    self.assertEqual(cmd[0], "/usr/bin/systemd-run")
-                    self.assertIn("MemoryMax=15G", cmd)
-                    self.assertIn("--unshare-all", cmd)
-                    self.assertIn("--clearenv", cmd)
-                    self.assertEqual(cmd.count("--bind"), 1)
-                    self.assertNotIn(Path(root), cmd)
-                    self.assertEqual(cmd[cmd.index("--model")+1], name)
-                    self.assertEqual(cmd[-1], "/first-frame")
-                    self.assertEqual(cmd[cmd.index(frame)-1], "--ro-bind")
-                    self.assertEqual((Path(root) / (name + ".mp4")).read_bytes(), b"synthetic")
-                    with self.assertRaises(ValueError):
-                        yorha.main()
+                self.assertEqual(stopped.exception.code, 2)

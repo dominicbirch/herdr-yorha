@@ -23,7 +23,7 @@ A fresh machine lacks the original computer’s installed programs, stock Herdr 
 - **Desktop host.** [Herdr Desktop](https://github.com/herdrdev/herdr-app) provides the window and herdr-core (`hc`), which keeps terminals running. The separate `herdr` terminal interface uses another server. Install Desktop for this layout.
 - **Accounts.** GitHub, Linear, Slack, Codex and Claude own sign-in and authorisation. Personal installations need no employer accounts. The private source requires access or an authorised source copy.
 - **Models.** The local runtime downloads weights once. Local inference stays on this machine. Codex and Claude use their own accounts and may incur charges. Never substitute them for a local request.
-- **Media.** The video launcher expects a separately provisioned local studio. Artwork, launcher images and model weights live outside Git.
+- **Media.** YoRHa makes no video. For a clip, ask 2B (`create_media` over MCP, `video:` in Slack). Artwork, launcher images and model weights live outside Git.
 - **Network.** The [Herdr mobile app](https://herdr.dev/mobile/) attaches to terminals over Secure Shell (SSH). The host and private network control access. Desktop setup grants no phone access.
 - **State.** The receiving user owns their settings, browser profile, agent sessions and project notes. Start with their own files. Never import another person’s home directory, secrets, work records or conversation history.
 
@@ -36,7 +36,7 @@ A fresh machine lacks the original computer’s installed programs, stock Herdr 
 - **Keep the two folders distinct.** The root controls discovery. Switching profiles changes the integration and worktree settings. Keep an existing installation’s profile unless the owner requests a switch. The start folder selects or opens a space when the layout loads, including on reload. A space groups terminal tabs. Existing tabs inherit the focused folder. An earlier saved `yorha.defaultFolder` can override the Duel board root. If the visible project list differs from the expected root, stop before creating anything. Keep the existing setting and confirm the intended directory with its owner.
 - **Respect existing links.** The installer refuses unrelated files at its link destinations. Inspect collisions and keep the owner’s files. Use the absolute command path if the shell cannot find it. If the current agent’s skill list lacks `yorha-local` after the links check passes, start one fresh session and check again. If still missing, inspect both directory links. Use `~/.local/bin/yorha` directly in the meantime.
 - **Use the right tab.** Browser controls target the current Herdr tab. If Codex resumes with a stale terminal identifier, match the exact title and location using `hc ls --table` and `hc get` with the candidate identifier. Run `yorha attach` followed by that verified identifier inside the resumed thread. Never guess from focus.
-- **Allow for resource limits.** Low system memory can kill a video job even with free graphics memory. Exit Pi or OpenCode before starting another graphics job. On resource failure, stop and report the affected feature. Do not retry automatically or call a hosted model.
+- **Allow for resource limits.** Exit Pi or OpenCode before starting another graphics job. On resource failure, stop and report the affected feature. Do not retry automatically or call a hosted model.
 
 ---
 
@@ -126,7 +126,7 @@ This installs terminal-browser and disables telemetry and update checks in its l
 - **Skills.** Both coding agents can read their shared `installed-skills` catalogue under `/guides`. It indexes personal Claude and Codex skill directories and enabled user plugins at session startup. Open the listed SKILL.md to use a guide. Commands referenced by guides still need an available tool. Both coding agents use installed coding standards, acceptance criteria and capsule verification when present. Their Model Context Protocol (MCP) tools can read standards and scan comments. GitNexus needs `/usr/bin/gitnexus` and an existing local `.gitnexus` index containing `meta.json` and `lbug`. Launch in the chosen project. Read its startup list. For coding standards, the wrapper reads the latest stable locally cached version in `~/.codex/plugins/cache/engineering-plugins/coding-standards`, including its skill, `STANDARDS.md` and comment scanner. Missing private plugins are optional.
 - **Project memory.** After the full runtime, provide local Docker access through `/var/run/docker.sock`. Run `docker pull pgvector/pgvector:pg17`, then `yorha memory setup`. This creates an isolated PostgreSQL database for vector search. Leave any unrelated container or volume with the same name intact.
 - **Sandbox.** All YoRHa model launches require `/usr/bin/bwrap` with unprivileged user namespaces and the `--disable-userns` option. Check `bwrap --help`. Run `YORHA_TEST_SANDBOX=1 python3 -B -m unittest discover -s tests -p test_sandbox.py` with Python 3.11 or newer. Require the live isolation test to pass. On failure diagnose the sandbox and leave the feature blocked. Never remove the sandbox to make a model start. GPU jobs require `/dev/nvidia0`, `/dev/nvidiactl` and `/dev/nvidia-uvm`. Embeddings use CPU only. Inference receives selected read-only model files and a private socket directory. Coding agents see the chosen checkout. All share the host kernel. Only use trusted runtimes.
-- **Video and phone.** For video provide the separate Last-Click studio under the root. It needs `studio/shoot.py`, `studio/alternate.py`, `wan/.venv`, `wan/python`, `wan/ComfyUI` and Wan or LTX weights. Provide ffmpeg and a working systemd user manager. The wrapper retains the studio’s memory limits, isolates the renderer and publishes a fresh MP4 by hard link. Choose a destination filesystem supporting hard links. For a phone, use **Remote → Herdr for Android** to inspect Tailscale SSH settings. The owner decides whether to connect. Skip both unless requested.
+- **Phone.** For a phone, use **Remote → Herdr for Android** to inspect Tailscale SSH settings. The owner decides whether to connect. Skip it unless requested.
 
 ### 5. Recover safely
 
@@ -164,7 +164,7 @@ In a disposable home with stock Desktop 0.1.21 files, `~/Projects/sample` and `~
 2. For browser access press Ctrl+Shift+6 in a local terminal. Run `yorha tabs` there and match the start page. Set `key` and `tab` to the first two values on the matching row. Run `yorha action "$key" "$tab" snapshot`, then `yorha action "$key" "$tab" done`. A visible page and readable controls prove the round trip.
 3. For local coding press Ctrl+Shift+7. In a disposable project test `yorha ask qwen "Reply with crane"` and `yorha pi kimi "Read price.js and name the exported function"` after writing `export function total() {}` to a new price.js. Expect crane and total. For the optional fork run `yorha opencode qwen "Read project/price.js and name the exported function"`. Check for total, then open the interactive picker and verify the selected YoRHa model. The source stays unchanged.
 4. For memory use a separate disposable project. Save a synthetic note with `yorha memory save "The crane is violet"`, recall with `yorha memory recall "crane colour"` and check a second project returns no match. Forget only the returned numeric identifier in the first project and verify with `yorha memory list`.
-5. For optional phone or video support, distinguish a visible menu from a real attachment or a playable new clip. Mark untested features explicitly. Keep cleanup in preview with `yorha cleanup --list`.
+5. For optional phone support, distinguish a visible menu from a real attachment. Mark untested features explicitly. Keep cleanup in preview with `yorha cleanup --list`.
 6. To test drag and drop, use two disposable spaces on one machine. Drag a split tab to the other space in the sidebar, then drag one terminal header back. Verify the same terminal IDs and process IDs in `herdr-app ls` and `hc get`. The helper uses `hc connect` to update the versioned layout and terminal labels. Moving the last tab removes an empty space.
 7. For naming, use a disposable saved local session. Rename it from Agents and verify the tab and provider's saved title. For On call, add `--require oncall` to the work profile doctor command. Open Ctrl+Shift+H and check four actions with both providers, then press Escape. Use synthetic pages to test dispatch. Never start a live watch during setup.
 
@@ -184,12 +184,13 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 29 Dec 2026
+**Updated:** 30 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 30 Dec 2026 — Removed the local Wan and LTX video commands. For a clip, ask 2B.
 - 29 Dec 2026 — Let a folder have several Pair chats, each in its own `herdr` session.
 - 29 Dec 2026 — Let Pair chat resume saved chats and moved new ones to GPT-6.3-Astra and Claude Opus 5.6.
 - 28 Dec 2026 — Showed child agents under the terminal that started them and opened Pair chat as desktop panes.

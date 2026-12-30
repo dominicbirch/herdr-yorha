@@ -18,7 +18,7 @@ Run `python3 -B doctor.py` for a read-only inventory. Use `--project-root` for p
 | Ctrl+Shift+4 | Checkouts |
 | Ctrl+Shift+5 | Terminals |
 | Ctrl+Shift+6 | Browser and interactive visuals |
-| Ctrl+Shift+7 | Local chat, Pi, optional Evil OpenCode and video jobs |
+| Ctrl+Shift+7 | Local chat, Pi and optional Evil OpenCode |
 | Ctrl+Shift+8 | Worktree cleanup preview |
 | Ctrl+Shift+9 | Remote access from a phone |
 | Ctrl+Shift+R | Deep review by link or number (Duel) |
@@ -118,7 +118,7 @@ For [Claude Remote Control](https://code.claude.com/docs/en/remote-control), typ
 * `yorha chat qwen` or `yorha chat kimi` starts local chat. Use `/file PATH` to attach a small text file to the next question. Ask for a fenced HTML block and type `/preview` to open it as a sandboxed visual. Previews stay in the local data directory. Use `/reset` to clear the conversation.
 * `yorha ask qwen "task"` or `yorha ask kimi < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Shorter is better with the 8,192-token context. These are small quantisations of Qwen4 35B-A3B and Kimi Linear 48B Instruct. Check the results.
 * `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a default 16,384-token context (select **Qwen4 · 32K** or pass `--context 32768` to Pi or Evil OpenCode for a larger Qwen session), isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Personal skills are available through the shared `installed-skills` guide. Files in the selected directory remain readable, so choose it carefully.
-* `yorha wan` and `yorha ltx` use the separate Last-Click studio under the configured root. Use `--help` to pass a prompt, output, first frame, shape and frame count. LTX needs a first frame. Use a new MP4 filename on a filesystem that supports hard links.
+* YoRHa makes no video. For a clip, ask 2B (`create_media` over MCP, `video:` in Slack).
 * The local harness picker offers three read-only account tools: `codex-apps/linear` (`list_issues`), `codex-apps/slack` (`search_channels`), and `pup/datadog` (`list_monitors`) when their host clients are installed. Select by number or repeat `--mcp` before the model, for example `yorha opencode --mcp codex-apps/linear qwen`. Press Enter for offline-only tools. Discovery works locally. Execution uses the selected signed-in account. OpenCode exposes `host_linear_list_issues`, and Pi exposes `mcp__host_linear__list_issues`. The host selection takes effect at launch.
 * **Evil OpenCode** is optional. When the separately installed `/usr/bin/evil-opencode` and llama.cpp are present, choose **+ → Evil OpenCode · local** or **Ctrl+Shift+7 → Evil OpenCode / Qwen4** or **Kimi**. The local + menu also recognises bundled Pi. Standalone and remote commands keep their own settings. Run `yorha harnesses` to inspect detected local agents.
 
@@ -138,14 +138,13 @@ Choose **2B · local** in the new tab menu, press **B** in Local, or run `yorha 
 
 ### Sandbox boundaries
 
-Use the YoRHa launchers. Direct invocations of other programs have their own settings. Each inference process, coding agent and render runs in [Bubblewrap](https://github.com/containers/bubblewrap) with a private network, isolated processes, temporary home and temporary files. If isolation fails, the command stops. Keep the host kernel, GPU drivers, runtimes and weights trusted. The sandboxes share the Linux kernel.
+Use the YoRHa launchers. Direct invocations of other programs have their own settings. Each inference process and coding agent runs in [Bubblewrap](https://github.com/containers/bubblewrap) with a private network, isolated processes, temporary home and temporary files. If isolation fails, the command stops. Keep the host kernel, GPU drivers, runtimes and weights trusted. The sandboxes share the Linux kernel.
 
 | Process | Access granted by YoRHa |
 | --- | --- |
 | Qwen4 and Kimi through llama.cpp | Read-only runtime and selected weights, NVIDIA compute devices and a temporary socket directory. The model receives prompt text, tool results and any recalled notes. No checkout mount. |
 | BGE embeddings | The CPU runtime, BGE weights and a private socket directory. No GPU devices. The host wrapper handles database access. |
 | Pi and Evil OpenCode | Selected project, local model socket, skill guides and sockets for explicitly selected host MCP servers. Project access is read-only except for explicit Pi `--edit` in a clean linked worktree. Choose a narrow project. Files within it may contain secrets. |
-| Wan and LTX | Studio scripts, Python runtime, ComfyUI and optional input image mounted read-only. Only a private export directory is writable on the host. The wrapper publishes one new MP4 without replacing an existing file. The renderer retains its systemd memory limits. |
 
 On a Linux host with Bubblewrap, run `YORHA_TEST_SANDBOX=1 python3 -B -m unittest discover -s tests` to include the live namespace and write-denial test.
 
@@ -247,7 +246,7 @@ python3 -B doctor.py --project-root ~/Projects --require browser links models pi
 ~/.local/bin/yorha memory setup
 ```
 
-Run the desktop installer first with `--link-tools`. Use your actual profile flag and directory in the doctor command. On Duel updates repeat the channel flag if pinned. The runtime lives under `~/.local/share/herdr-yorha`. Video weights and the studio remain separate. The optional `--link-tools` flag links `yorha` and, when absent, `terminal-browser` in `~/.local/bin`. It links the skill directory in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only links created by this installer to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
+Run the desktop installer first with `--link-tools`. Use your actual profile flag and directory in the doctor command. On Duel updates repeat the channel flag if pinned. The runtime lives under `~/.local/share/herdr-yorha`. The optional `--link-tools` flag links `yorha` and, when absent, `terminal-browser` in `~/.local/bin`. It links the skill directory in both `~/.agents/skills/yorha-local` and `~/.claude/skills/yorha-local`. Remove only links created by this installer to undo that part. Fresh agent sessions discover the skill. A normal update reuses the existing runtime, symlinks and data.
 
 ## Check locally
 

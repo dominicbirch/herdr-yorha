@@ -12,7 +12,7 @@ from install import CLONES
 from tools.models import BGE, MODELS, QWEN_SHARDS
 
 FEATURES = ("links", "browser", "codex", "claude", "names", "oncall", "worktrees", "models", "pi", "opencode",
-            "memory", "video", "phone")
+            "memory", "phone")
 
 
 def executable(path):
@@ -72,7 +72,7 @@ def inventory(home, folder, duel):
         commands(feature, "bash", "curl", "tar", "sha256sum")
     check("browser", executable(data / "browser/bin/terminal-browser"), "run bash local-runtime.sh --browser-only")
     commands("models", "nvidia-smi", "node", "npm")
-    for feature in ("models", "memory", "video"):
+    for feature in ("models", "memory"):
         check(feature, executable(Path("/usr/bin/bwrap")), "provide Bubblewrap with user namespaces")
     check("models", executable(data / "llama/llama-server"), "install the bundled llama.cpp runtime")
     for model in [*QWEN_SHARDS, MODELS["kimi"][1]]:
@@ -86,11 +86,6 @@ def inventory(home, folder, duel):
     check("memory", Path("/var/run/docker.sock").is_socket(), "check the local Docker socket")
     check("memory", executable(data / "llama/llama-server") and (data / "models" / BGE).is_file(),
           "install the runtime and BGE embedding weights")
-    studio = folder / "Last-Click"
-    check("video", executable(studio / "wan/.venv/bin/python") and (studio / "studio/shoot.py").is_file()
-          and (studio / "studio/alternate.py").is_file() and (studio / "wan/ComfyUI").is_dir()
-          and (studio / "wan/python").is_dir(), "separate local video studio required")
-    commands("video", "systemd-run", "ffmpeg")
     commands("phone", "tailscale")
     return checks
 
