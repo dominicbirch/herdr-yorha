@@ -93,7 +93,7 @@ Keep official paging enabled, the machine awake and Herdr open. Ctrl+C stops the
 
 ## 2B's state
 
-Click the YoRHa mark at the top left to open 2B's coding jobs in a **2B state** tab. A second click returns to that tab. **What 2B is working on** in the command palette does the same, and `yorha state` opens it in the current terminal. The page comes from the local `yorha-slack-agent.service` (Duel).
+Click the YoRHa mark at the top left to open 2B's coding jobs in a **2B state** tab. A second click returns to that tab. **What 2B is working on** in the command palette does the same, and `yorha state` opens it in the current terminal. The page comes from the local `yorha-slack-agent.service` (Duel) and shows the wallpaper like a terminal does.
 
 ## Browser and interactive visuals
 

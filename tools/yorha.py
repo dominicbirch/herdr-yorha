@@ -10,7 +10,7 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from browser import attach, browser, preview, show, state_page, terminal_browser
+from browser import attach, browser, open_here, preview, show, state_page, terminal_browser
 from host_mcp import choose_servers, server_catalog
 from harness import DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT, available, opencode, pi
 from cleanup import cleanup
@@ -242,7 +242,7 @@ def main():
     elif args.command == "pane":
         browser("pane", [args.page])
     elif args.command == "state":
-        browser("pane", [state_page()])
+        open_here(state_page(), "--transparent")
     elif args.command in {"tabs", "action"}:
         browser(args.command, args.args)
     elif args.command == "memory":

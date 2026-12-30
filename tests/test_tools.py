@@ -152,7 +152,21 @@ class ToolTest(unittest.TestCase):
             page = Path(runtime, "yorha-2b/coding-jobs.html")
             page.parent.mkdir()
             page.write_text("<title>2B</title>")
-            self.assertEqual(browser.state_page(), str(page))
+            self.assertEqual(browser.state_page(), f"file://{page}?see-through")
+
+    def test_only_the_state_page_opens_without_a_background(self):
+        with (tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, XDG_RUNTIME_DIR=runtime, HC_TERMINAL_ID="t1"),
+              patch.object(browser, "browser_env", return_value={}), patch.object(browser.os, "ttyname", return_value="/dev/pts/9"),
+              patch.object(browser.subprocess, "run") as run):
+            page = Path(runtime, "yorha-2b/coding-jobs.html")
+            page.parent.mkdir()
+            page.write_text("<title>2B</title>")
+            for command in (["state"], ["pane", str(page)]):
+                with patch.object(yorha.sys, "argv", ["yorha", *command]):
+                    yorha.main()
+        state, other = (call.args[0][2:] for call in run.call_args_list)
+        self.assertEqual(state, [f"file://{page}?see-through", "--transparent"])
+        self.assertEqual(other, [str(page)])
 
     def test_agent_preview_only_targets_the_calling_local_pane(self):
         tab = {"terminals": [{"terminal": "t1", "pane": "p1"}]}
