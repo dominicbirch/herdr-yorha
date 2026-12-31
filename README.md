@@ -93,11 +93,13 @@ Keep official paging enabled, the machine awake and Herdr open. Ctrl+C stops the
 
 ## 2B's state
 
-Click the YoRHa mark at the top left to open 2B's coding jobs in a **2B state** tab. A second click returns to that tab. **What 2B is working on** in the command palette does the same, and `yorha state` opens it in the current terminal. The page comes from the local `yorha-slack-agent.service` (Duel) and shows the wallpaper like a terminal does.
+Click the YoRHa mark at the top left to open 2B's coding jobs in a **2B state** tab. A second click returns to that tab. **What 2B is working on** in the command palette does the same, and `yorha state` opens it in the current terminal. The page shows the wallpaper like a terminal does. With `yorha-console.service` (Duel) running it is her live console, where you can also pause, resume, stop and guide jobs. Each opening uses a link that signs in once. Without that service it is the read-only page of `yorha-slack-agent.service`.
 
 ## Browser and interactive visuals
 
 **Browser** opens [terminal-browser](https://github.com/zenbu-labs/terminal-browser) alongside the active local terminal, or in a local tab. Use Ctrl+L for the address bar and Ctrl+W to close a page. Ctrl-click a localhost URL or a local HTML file in a terminal to open it in a split. Other links keep the usual handler.
+
+To watch the page on another screen, choose **Open page in default browser** or **Open page in a new window** in the command palette, click **↗** beside **Browser** for a new window, or run `yorha outside [--window]`. 2B's console gets a fresh sign-in link each time, so its open address is never passed on.
 
 Ask a new Codex or Claude session to use **yorha-local** to create a standalone interactive HTML visual or inspect a page. Both agents can use `yorha show ./chart.html`, `yorha tabs` and `yorha action KEY ID snapshot`. The helper targets browsers in the calling Herdr tab. Browser windows share the local YoRHa browser profile. Use only trusted pages and files. The underlying browser has local automation access, so avoid sensitive logins. Use your usual browser extension when an existing signed-in profile is needed.
 

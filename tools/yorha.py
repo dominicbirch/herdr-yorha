@@ -8,7 +8,7 @@ import sys
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from browser import attach, browser, open_here, preview, show, state_page, terminal_browser
+from browser import attach, browser, open_here, outside, preview, show, state_page, terminal_browser
 from host_mcp import choose_servers, server_catalog
 from harness import DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT, available, opencode, pi
 from cleanup import cleanup
@@ -115,6 +115,8 @@ def main():
         commands.add_parser(name).add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("cleanup").add_argument("--list", action="store_true")
     commands.add_parser("state")
+    commands.add_parser("outside").add_argument("--window", action="store_true",
+                                                help="Use a new window of the default browser")
     commands.add_parser("mcp-servers")
     commands.add_parser("harnesses")
     local = argparse.ArgumentParser(add_help=False)
@@ -184,6 +186,8 @@ def main():
         browser("pane", [args.page])
     elif args.command == "state":
         open_here(state_page(), "--transparent")
+    elif args.command == "outside":
+        outside(args.window)
     elif args.command in {"tabs", "action"}:
         browser(args.command, args.args)
     elif args.command == "memory":

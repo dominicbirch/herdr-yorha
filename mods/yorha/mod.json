@@ -6,6 +6,8 @@
   ],
   "palette": [
     {"title": "Browser and visuals", "command": "yorha.browser", "words": "preview localhost html"},
+    {"title": "Open page in default browser", "command": "yorha.outside", "words": "outside external visuals"},
+    {"title": "Open page in a new window", "command": "yorha.newwindow", "words": "outside external browser screen"},
     {"title": "What 2B is working on", "command": "yorha.state", "words": "state panel coding jobs loop"},
     {"title": "Delegate locally…", "command": "yorha.local", "words": "offline qwen kimi memory"},
     {"title": "Review worktree cleanup", "command": "yorha.cleanup", "words": "checkouts unused merged"},

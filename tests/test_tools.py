@@ -3,9 +3,11 @@ import io
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -153,6 +155,39 @@ class ToolTest(unittest.TestCase):
             page.parent.mkdir()
             page.write_text("<title>2B</title>")
             self.assertEqual(browser.state_page(), f"file://{page}?see-through")
+
+    def state_page_with_a_console_that_says(self, reply):
+        with (tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, XDG_RUNTIME_DIR=runtime),
+              socket.socket(socket.AF_UNIX) as console):
+            folder = Path(runtime, "yorha-2b")
+            folder.mkdir()
+            page = folder / "coding-jobs.html"
+            page.write_text("<title>2B</title>")
+            console.bind(str(folder / "console.sock"))
+            console.listen()
+            heard = []
+
+            def answer():
+                with console.accept()[0] as caller:
+                    heard.append(caller.recv(64))
+                    caller.sendall(reply)
+
+            thread = threading.Thread(target=answer)
+            thread.start()
+            opened = browser.state_page()
+            thread.join()
+            self.assertEqual(heard, [b"link\n"])
+            return opened, f"file://{page}?see-through"
+
+    def test_the_console_opens_with_its_own_link_when_it_runs(self):
+        opened, _ = self.state_page_with_a_console_that_says(b"http://127.0.0.1:7842/sign-in?key=abc\n")
+        self.assertEqual(opened, "http://127.0.0.1:7842/sign-in?key=abc&see-through")
+
+    def test_any_other_answer_of_the_console_opens_the_read_only_page(self):
+        for reply in (b"", b"\n", b"http://example.com/sign-in?key=abc\n", b"http://127.0.0.1:7842@example.com/?a\n", b"\xff\n", b"--ssh\n"):
+            with self.subTest(reply):
+                opened, page = self.state_page_with_a_console_that_says(reply)
+                self.assertEqual(opened, page)
 
     def test_only_the_state_page_opens_without_a_background(self):
         with (tempfile.TemporaryDirectory() as runtime, patch.dict(os.environ, XDG_RUNTIME_DIR=runtime, HC_TERMINAL_ID="t1"),

@@ -124,7 +124,7 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
                     "-i", ROOT / "navigation.patch"], cwd=mods, check=True)
     board = mods / "yorha"
     board.mkdir()
-    for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js", "oncall.js",
+    for name in ("main.js", "work.js", "agents.js", "reviews.js", "tasks.js", "launcher.js", "outside.js", "oncall.js",
                  "ui.js", "link.js", "mark.svg", "companion.svg", "source.py", "mod.json", "harnesses.js", "names.js", "families.js", "status.js"):
         shutil.copyfile(ROOT / "mods/yorha" / name, board / name)
     shutil.copyfile(board / "harnesses.js", mods / "yorha-new-menu/harnesses.js")
