@@ -1,19 +1,23 @@
 import argparse
+import configparser
 import html
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import socket
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from models import DATA
 
 BROWSER = DATA / "browser/bin/terminal-browser"
 START = Path(__file__).resolve().with_name("start.html")
+LAUNCH_SECONDS = 3
+NO_BROWSER = "No browser in this Herdr tab. Run yorha show or press Ctrl+Shift+6."
 
 
 def target(value):
@@ -44,9 +48,14 @@ def console_link(folder):
     return link if re.fullmatch(r"http://127\.0\.0\.1:\d+/[!-~]+", link) else None
 
 
+def state_folder():
+    return Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b"
+
+
 def state_page():
-    folder = Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b"
+    folder = state_folder()
     if link := console_link(folder):
+        last_console().write_text(urlsplit(link).netloc)
         return link + "&see-through"
     page = folder / "coding-jobs.html"
     if not page.is_file():
@@ -132,6 +141,10 @@ def tty_file(terminal):
     return folder / terminal
 
 
+def last_console():
+    return tty_file("console")
+
+
 def browser_env():
     if not BROWSER.is_file():
         raise ValueError("Install terminal-browser in the YoRHa data directory first.")
@@ -152,10 +165,101 @@ def nearby(env):
 
 def list_tabs(browsers):
     if not browsers:
-        print("No browser in this Herdr tab. Run yorha show or press Ctrl+Shift+6.", file=sys.stderr)
+        print(NO_BROWSER, file=sys.stderr)
     for instance in browsers:
         for tab in instance["tabs"]:
             print(instance["key"], tab["id"], ascii(tab["title"]), ascii(tab["url"]))
+
+
+def active_address(env):
+    browsers = nearby(env)
+    calling = tty_file(os.environ["HC_TERMINAL_ID"])
+    if calling.is_file():
+        browsers = [b for b in browsers if b["tty"] == calling.read_text()]
+    if not browsers:
+        raise ValueError(NO_BROWSER)
+    if len(browsers) > 1:
+        raise ValueError("This Herdr tab has several browsers. Click the one that you want, "
+                         "then choose Open page in the command palette.")
+    pages = [tab["url"] for tab in browsers[0]["tabs"] if tab.get("active")]
+    if len(pages) != 1:
+        raise ValueError("The browser does not tell which page is active. Click its page, then try again.")
+    return pages[0]
+
+
+def outside_page(address):
+    # Why: the errors of the checks can hold the address, and an address can hold a sign-in key.
+    try:
+        url = urlsplit(address)
+        if url.scheme == "file":
+            return Path(target(unquote(url.path))).as_uri()
+        if url.scheme not in {"http", "https"}:
+            raise ValueError
+        page = target(address)
+    except (OSError, ValueError):
+        raise ValueError("This page can't be opened outside. "
+                         "Use an HTTP(S) address or a local HTML or SVG file.") from None
+    return fresh_link_if_console(url.netloc) or page
+
+
+def fresh_link_if_console(host):
+    if not host.startswith("127.0.0.1:"):
+        return None
+    folder = state_folder()
+    link = console_link(folder)
+    opened = last_console()
+    was_console = opened.is_file() and host == opened.read_text()
+    if link:
+        return link if was_console or host == urlsplit(link).netloc else None
+    if was_console or (folder / "console.sock").exists():
+        raise ValueError("2B's console did not answer. Check yorha-console.service.")
+    return None
+
+
+def desktop_command(name):
+    folders = [os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share",
+               *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    files = (Path(folder) / "applications" / name for folder in folders)
+    entry = configparser.RawConfigParser(strict=False, delimiters="=", comment_prefixes="#")
+    entry.read_string(next(path for path in files if path.is_file()).read_text())
+    return shlex.split(entry["Desktop Entry"]["Exec"])
+
+
+def new_window_command(page):
+    try:
+        name = subprocess.check_output(["xdg-settings", "get", "default-web-browser"],
+                                       text=True, stderr=subprocess.DEVNULL, timeout=5).strip()
+        program, *arguments = desktop_command(name)
+    except (OSError, ValueError, KeyError, StopIteration, configparser.Error, subprocess.SubprocessError):
+        return None
+    in_new_window = ["--new-window", page]
+    command = [program]
+    for argument in arguments:
+        if argument in {"%u", "%U", "%f", "%F"}:
+            command += in_new_window
+        elif not re.fullmatch("%[a-zA-Z]", argument):
+            command.append(argument.replace("%%", "%"))
+    return command if page in command else command + in_new_window
+
+
+def launch(command):
+    # Why: a browser prints addresses, and one that was not running yet stays in the foreground.
+    program = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        failed = program.wait(LAUNCH_SECONDS)
+    except subprocess.TimeoutExpired:
+        return
+    if failed:
+        raise ValueError("The browser did not open the page.")
+
+
+def outside(in_new_window):
+    page = outside_page(active_address(browser_env()))
+    command = new_window_command(page) if in_new_window else None
+    launch(command or ["xdg-open", page])
+    if in_new_window and not command:
+        print("Could not find out how the default browser opens a new window. Opened it normally.")
 
 
 def open_here(page, *flags):

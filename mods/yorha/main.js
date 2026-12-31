@@ -41,6 +41,7 @@ import { reviews } from "./reviews.js";
 import { defaultFolder, duelEnabled, startFolder } from "./local.js";
 import { localTab, startup, stateTabName } from "./tasks.js";
 import { Launcher, localTool, openLauncher, watchTelemetry } from "./launcher.js";
+import { openOutside } from "./outside.js";
 import { agentBoard } from "./agents.js";
 import { nameChanges, nameSnapshot } from "./names.js";
 
@@ -77,6 +78,13 @@ function showState() {
   if (!tab) return localTool(stateTabName, ["state"]);
   visit("terminal");
   run("tab.select", { id: tab });
+}
+
+function showOutside(cx, inNewWindow) {
+  cx.spawn(async () => {
+    const notice = await openOutside({ exec, home: appHome(), spaces: spaces(), pane: focused(), inNewWindow });
+    if (notice) notify(notice);
+  });
 }
 
 function brand(compact) {
@@ -185,6 +193,7 @@ function nav(view) {
   strip.child(fill());
   if (duelEnabled) strip.child(button("oncall", "On call…", () => openLauncher("oncall")).tooltip("Health and pages   Ctrl + Shift + H"));
   strip.child(button("browser", "Browser", () => localTool("Browser", ["pane"])).tooltip("Browser and visuals   Ctrl + Shift + 6"));
+  strip.child(button("outside", "↗", (_, cx) => showOutside(cx, true)).tooltip("Open the browser's page in a new window outside Herdr"));
   strip.child(button("local", "Local…", () => openLauncher("local")).tooltip("Delegate locally   Ctrl + Shift + 7"));
   strip.child(button("remote", "Remote…", () => openLauncher("remote")).tooltip("Phone access   Ctrl + Shift + 9"));
   if (canLaunch()) {
@@ -255,6 +264,8 @@ export default class YoRHa extends View {
           else if (key === "duel") newSpace("");
           else if (key === "newtab") newTab();
           else if (key === "browser") localTool("Browser", ["pane"]);
+          else if (key === "outside") showOutside(cx, false);
+          else if (key === "newwindow") showOutside(cx, true);
           else if (["local", "remote", "pi", "opencode"].includes(key)) openLauncher(key);
           else if (duelEnabled && key === "state") showState();
           else if (duelEnabled && key === "companion") localTool("2B", ["companion", "--pet"]);

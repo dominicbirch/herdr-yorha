@@ -190,6 +190,7 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Lineage:**
 
+- 31 Dec 2026 — Added `yorha outside [--window]`, two palette entries and a button that open the page of the in-app browser in the default browser. `xdg-open` and `xdg-settings` come from xdg-utils.
 - 31 Dec 2026 — Opened 2B's live console from the YoRHa mark when its service runs.
 - 30 Dec 2026 — Removed the local Wan and LTX video commands. For a clip, ask 2B.
 - 29 Dec 2026 — Let a folder have several Pair chats, each in its own `herdr` session.
