@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -29,8 +30,25 @@ def target(value):
     return str(path)
 
 
+def console_link(folder):
+    """Ask 2B's console for a link that signs in once, or return nothing if no console runs."""
+    try:
+        with socket.socket(socket.AF_UNIX) as console:
+            console.settimeout(3)
+            console.connect(str(folder / "console.sock"))
+            console.sendall(b"link\n")
+            with console.makefile("rb") as reply:
+                link = reply.readline(1024).decode("ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return link if re.fullmatch(r"http://127\.0\.0\.1:\d+/[!-~]+", link) else None
+
+
 def state_page():
-    page = Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b/coding-jobs.html"
+    folder = Path(os.environ["XDG_RUNTIME_DIR"]) / "yorha-2b"
+    if link := console_link(folder):
+        return link + "&see-through"
+    page = folder / "coding-jobs.html"
     if not page.is_file():
         raise ValueError("2B has not written her state page. Check yorha-slack-agent.service.")
     # Why: the page leaves out its solid background only when it is asked to.

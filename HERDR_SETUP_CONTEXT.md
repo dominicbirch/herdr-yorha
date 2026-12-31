@@ -184,12 +184,13 @@ This briefing covers setup, capability selection, checks and recovery on one Lin
 
 **Owner:** Dominic Birch
 
-**Updated:** 30 Dec 2026
+**Updated:** 31 Dec 2026
 
 **References:** None. This is the root setup capsule.
 
 **Lineage:**
 
+- 31 Dec 2026 — Opened 2B's live console from the YoRHa mark when its service runs.
 - 30 Dec 2026 — Removed the local Wan and LTX video commands. For a clip, ask 2B.
 - 29 Dec 2026 — Let a folder have several Pair chats, each in its own `herdr` session.
 - 29 Dec 2026 — Let Pair chat resume saved chats and moved new ones to GPT-6.3-Astra and Claude Opus 5.6.
