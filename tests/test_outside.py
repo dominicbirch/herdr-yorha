@@ -30,8 +30,8 @@ class OutsideTest(unittest.TestCase):
         for name in ("xdg-open", "brave"):
             self.program(name, f'printf "%s\\n" "$@" > "{self.folder}/{name}.args"')
         self.program("xdg-settings", "echo brave-browser.desktop")
-        self.program("herdr-app", f'while read -r line; do echo "$line"; done < "{self.folder}/spaces"')
-        self.program("terminal-browser", f'while read -r line; do echo "$line"; done < "{self.folder}/browsers"')
+        self.program("herdr-app", f'while read -r line; do printf "%s\\n" "$line"; done < "{self.folder}/spaces"')
+        self.program("terminal-browser", f'while read -r line; do printf "%s\\n" "$line"; done < "{self.folder}/browsers"')
         self.desktop_file(BRAVE)
         for change in (
                 patch.dict(os.environ, HC_TERMINAL_ID="t1", CODEX_THREAD_ID="", PATH=str(self.folder / "bin"),
@@ -194,6 +194,37 @@ class OutsideTest(unittest.TestCase):
             self.outside(self.browser_pane(2, "http://127.0.0.1:50123/?see-through"))
         self.assertEqual(self.received_by("xdg-open"), [moved])
 
+    def test_a_stopped_console_holds_back_only_its_own_page(self):
+        with self.console("http://127.0.0.1:50123/sign-in?key=first"):
+            browser.state_page()
+        with socket.socket(socket.AF_UNIX) as stopped:
+            stopped.bind(str(self.folder / "run/yorha-2b/console.sock"))
+        page = "http://127.0.0.1:3000/"
+        self.outside(self.browser_pane(2, page))
+        self.assertEqual(self.received_by("xdg-open"), [page])
+        (self.folder / "xdg-open.args").unlink()
+        self.assertIn("console did not answer", self.refused(self.browser_pane(2, "http://127.0.0.1:50123/")))
+
+    def test_the_browser_of_the_attached_terminal_comes_first(self):
+        attached = {terminal: "p" for terminal in ("t1", "t2", "t3")}
+        with (patch.dict(os.environ, HC_TERMINAL_ID="t2"),
+              patch.object(browser, "terminal_map", return_value=("t3", attached))):
+            self.outside(self.browser_pane(2, "http://localhost:1/"), self.browser_pane(3, PAGE))
+        self.assertEqual(self.received_by("xdg-open"), [PAGE])
+
+    def test_a_local_visual_keeps_its_parameters_and_place(self):
+        page = self.folder / "chart.html"
+        page.write_text("<title>Chart</title>")
+        self.outside(self.browser_pane(2, page.as_uri() + "?dataset=second&see-through&b=1#slide3"))
+        self.assertEqual(self.received_by("xdg-open"), [page.as_uri() + "?dataset=second&b=1#slide3"])
+
+    def test_the_browser_runs_on_its_own_and_prints_nothing_here(self):
+        with patch.object(browser.subprocess, "Popen", wraps=browser.subprocess.Popen) as started:
+            browser.launch(["xdg-open", PAGE])
+        options = started.call_args.kwargs
+        self.assertTrue(options["start_new_session"])
+        self.assertEqual({options[stream] for stream in ("stdin", "stdout", "stderr")}, {browser.subprocess.DEVNULL})
+
     def test_a_local_page_opens_without_a_console(self):
         self.outside(self.browser_pane(2, "http://127.0.0.1:3000/"))
         self.assertEqual(self.received_by("xdg-open"), ["http://127.0.0.1:3000/"])
@@ -209,7 +240,7 @@ class OutsideTest(unittest.TestCase):
         secret.write_text("private")
         for address in ("about:blank", "chrome://settings/" + KEY, "javascript:alert(1)", "--incognito", "",
                         f"data:text/html,{KEY}", f"https://a:{KEY}@example.org/", f"http://[{KEY}", secret.as_uri(),
-                        f"file:///missing/{KEY}.html", f"http://localhost/\n{KEY}"):
+                        f"file:///missing/{KEY}.html", (self.folder / f"{KEY}.html").as_uri(), f"http://localhost/\n{KEY}"):
             with self.subTest(address):
                 said = self.refused(self.browser_pane(2, address), window=True)
                 self.assertIn("can't be opened outside", said)

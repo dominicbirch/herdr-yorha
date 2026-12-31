@@ -173,7 +173,7 @@ def list_tabs(browsers):
 
 def active_address(env):
     browsers = nearby(env)
-    calling = tty_file(os.environ["HC_TERMINAL_ID"])
+    calling = tty_file(terminal_map()[0])
     if calling.is_file():
         browsers = [b for b in browsers if b["tty"] == calling.read_text()]
     if not browsers:
@@ -192,7 +192,8 @@ def outside_page(address):
     try:
         url = urlsplit(address)
         if url.scheme == "file":
-            return Path(target(unquote(url.path))).as_uri()
+            own = "&".join(part for part in url.query.split("&") if part != "see-through")
+            return url._replace(netloc="", path=urlsplit(Path(target(unquote(url.path))).as_uri()).path, query=own).geturl()
         if url.scheme not in {"http", "https"}:
             raise ValueError
         page = target(address)
@@ -208,10 +209,10 @@ def fresh_link_if_console(host):
     folder = state_folder()
     link = console_link(folder)
     opened = last_console()
-    was_console = opened.is_file() and host == opened.read_text()
+    known = opened.read_text() if opened.is_file() else None
     if link:
-        return link if was_console or host == urlsplit(link).netloc else None
-    if was_console or (folder / "console.sock").exists():
+        return link if host in {known, urlsplit(link).netloc} else None
+    if host == known or not known and (folder / "console.sock").exists():
         raise ValueError("2B's console did not answer. Check yorha-console.service.")
     return None
 
