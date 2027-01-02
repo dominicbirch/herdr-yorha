@@ -47,6 +47,20 @@ class OnboardingTest(unittest.TestCase):
         self.assertTrue(install.DUEL_COMMANDS.isdisjoint(item["command"] for item in menu))
         self.assertIn("duelEnabled = false", (self.stage / "mods/yorha/local.js").read_text())
 
+    def test_upgrade_replaces_default_kimi_entry(self):
+        programs = {"kimi": {"name": "Kimi", "icon": "icons/agent.svg", "tint": True}}
+        (self.profile / "programs.json").write_text(json.dumps({"programs": programs}))
+        self.prepare(False)
+        updated = json.loads((self.stage / "programs.json").read_text())["programs"]
+        self.assertNotIn("kimi", updated)
+        self.assertEqual(updated["nemochonk"]["name"], "NemoChonk")
+
+    def test_upgrade_preserves_custom_program(self):
+        custom = {"name": "Kimi", "run": ["custom"]}
+        (self.profile / "programs.json").write_text(json.dumps({"programs": {"kimi": custom}}))
+        self.prepare(True)
+        self.assertEqual(json.loads((self.stage / "programs.json").read_text())["programs"]["kimi"], custom)
+
     def test_setup_capsule_is_discoverable_and_matches_the_runtime(self):
         name = "HERDR_SETUP_CONTEXT.md"
         for guide in ("AGENTS.md", "CLAUDE.md", "README.md"):

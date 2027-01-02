@@ -155,9 +155,11 @@ def prepare(home, stage, folder, channel, codex_icon, claude_icon, wallpaper, st
     existing = program_file if program_file.exists() else home / "programs.json"
     settings = json.loads(existing.read_text()) if existing.exists() else {}
     programs = settings.setdefault("programs", {})
+    if programs.get("kimi") == {"name": "Kimi", "icon": "icons/agent.svg", "tint": True}:
+        del programs["kimi"]
     for key, label, icon in (("2b", "2B", "mods/yorha/companion.svg"),
                              ("pair-chat", "Pair chat", "icons/agent.svg"),
-                             ("qwen", "Qwen", "icons/agent.svg"), ("kimi", "Kimi", "icons/agent.svg")):
+                             ("qwen", "Qwen", "icons/agent.svg"), ("nemochonk", "NemoChonk", "icons/agent.svg")):
         programs.setdefault(key, {"name": label, "icon": icon, "tint": True})
     if companion_icon:
         data = companion_icon.read_bytes()

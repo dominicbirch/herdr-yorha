@@ -67,7 +67,7 @@ function shortcuts() {
     .gap(10)
     .child(mono("QUICK START", t.accent, 12).py(10))
     .children([
-      ["local", "Run locally", "Qwen4 or Kimi", "Ctrl ⇧ 7"],
+      ["local", "Run locally", "Qwen4 or NemoChonk", "Ctrl ⇧ 7"],
       ["telemetry", "Watch telemetry", "Codex · 1 hour of production signals and code", "Ctrl ⇧ M"],
       ["oncall", "On call", "Health check, page watch and investigation", "Ctrl ⇧ H"],
       ["review", "Deep review", "Choose a PR and model", "Ctrl ⇧ R"],

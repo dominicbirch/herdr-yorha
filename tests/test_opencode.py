@@ -103,7 +103,7 @@ class OpenCodeTest(unittest.TestCase):
     def test_missing_binary_fails_before_inference(self):
         with patch.object(harness, "OPENCODE", self.folder / "missing"), patch.object(harness, "language_model") as start:
             with self.assertRaisesRegex(ValueError, "evil-opencode"):
-                harness.opencode("kimi", "")
+                harness.opencode("nemochonk", "")
             start.assert_not_called()
 
     def test_only_local_provider_and_read_only_workspace(self):
@@ -128,11 +128,12 @@ class OpenCodeTest(unittest.TestCase):
             folder = Path(argv[argv.index("/config") - 1])
             config = json.loads((folder / "opencode.json").read_text())
             self.assertEqual(config["enabled_providers"], ["yorha"])
-            self.assertEqual(config["model"], "yorha/kimi")
-            self.assertEqual(config["small_model"], "yorha/kimi")
+            self.assertEqual(config["model"], "yorha/nemochonk")
+            self.assertEqual(config["small_model"], "yorha/nemochonk")
             local = config["provider"]["yorha"]
             self.assertEqual(local["options"]["baseURL"], "http://127.0.0.1:8701/v1")
-            self.assertEqual(list(local["models"]), ["kimi"])
+            self.assertEqual(list(local["models"]), ["nemochonk"])
+            self.assertEqual(local["models"]["nemochonk"]["limit"]["context"], 262144)
             self.assertEqual(config["share"], "disabled")
             self.assertEqual(config["permission"]["*"], "deny")
             self.assertEqual(set(config["mcp"]), {"standards"})
@@ -143,9 +144,9 @@ class OpenCodeTest(unittest.TestCase):
               patch.object(harness, "language_model") as start,
               patch.object(harness.subprocess, "run", side_effect=inspect) as run):
             start.return_value.__enter__.return_value = self.folder / "model.sock"
-            harness.opencode("kimi", "--share")
+            harness.opencode("nemochonk", "--share")
             run.assert_called_once()
-            start.assert_called_once_with("kimi", 16384, "off")
+            start.assert_called_once_with("nemochonk", 262144, "off")
 
     def test_long_context_reaches_provider_and_inference_for_both_harnesses(self):
         (self.folder / "pi/node_modules/.bin").mkdir(parents=True)
@@ -174,13 +175,13 @@ class OpenCodeTest(unittest.TestCase):
                 start.assert_called_once_with("qwen", 32768, "high")
 
     def test_unsupported_models_and_write_flags_are_rejected(self):
-        for args in (["--edit", "qwen"], ["hosted/model"], ["--context", "32768", "kimi"]):
+        for args in (["--edit", "qwen"], ["hosted/model"], ["--context", "32768", "nemochonk"]):
             with patch.object(sys, "argv", ["yorha", "opencode", *args]), self.assertRaises(SystemExit) as error:
                 yorha.main()
             self.assertEqual(error.exception.code, 2)
 
     def test_local_menu_inventory_does_not_require_global_pi_or_opencode(self):
-        for file in ["pi/node_modules/.bin/pi", "llama/llama-server", "evil-opencode"]:
+        for file in ["pi/node_modules/.bin/pi", "llama-b13837/llama-server", "evil-opencode"]:
             path = self.folder / file
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch(mode=0o700)
@@ -189,5 +190,5 @@ class OpenCodeTest(unittest.TestCase):
             self.assertEqual(harness.available(), ["pi", "opencode"])
             (self.folder / "evil-opencode").unlink()
             self.assertEqual(harness.available(), ["pi"])
-            (self.folder / "llama/llama-server").unlink()
+            (self.folder / "llama-b13837/llama-server").unlink()
             self.assertEqual(harness.available(), [])

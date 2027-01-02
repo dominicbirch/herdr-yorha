@@ -91,7 +91,7 @@ class LocalCompanionTest(unittest.TestCase):
 
         for command in ["ask", "chat", "pi", "opencode"]:
             with (patch.object(yorha, "complete") as request,
-                  patch("sys.argv", ["yorha", command, "--reasoning", "high", "kimi", "sample"]),
+                  patch("sys.argv", ["yorha", command, "--reasoning", "high", "nemochonk", "sample"]),
                   self.assertRaises(SystemExit) as failure):
                 yorha.main()
             self.assertEqual(failure.exception.code, 2)

@@ -82,7 +82,7 @@ export const actions = {
 
 function codingChoices(agent) {
   const name = agent === "pi" ? "Pi" : "Evil OpenCode";
-  const models = [["qwen", "Qwen4"], ["kimi", "Kimi"]].map(([model, label]) => ({
+  const models = [["qwen", "Qwen4 · 256K"], ["nemochonk", "NemoChonk · 256K"]].map(([model, label]) => ({
     label: name + "  /  " + label, detail: "Read only · local skills & MCP", tool: [agent, model],
   }));
   return [...models, { label: name + "  /  Qwen4 · 32K", detail: "32,768 context tokens",
@@ -124,8 +124,8 @@ function launchOptions(action, subject, channel, harnesses) {
       ? ["Draft an implementation and test plan based only on this issue title. Flag missing context. " + subject]
       : [];
     const rows = [
-      { label: "Qwen4", detail: "35B-A3B  ·  chat & analysis", tool: ["chat", "qwen", ...prompt] },
-      { label: "Kimi Linear", detail: "48B-A3B  ·  chat & analysis", tool: ["chat", "kimi", ...prompt] },
+      { label: "Qwen4", detail: "35B-A3B · 256K ·  chat & analysis", tool: ["chat", "qwen", ...prompt] },
+      { label: "NemoChonk", detail: "95B-A7B · 256K  ·  chat & analysis", tool: ["chat", "nemochonk", ...prompt] },
     ];
     if (action === "local") rows.push(
       ...codingChoices("pi"),

@@ -19,17 +19,17 @@ class SandboxTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(models, "DATA", self.root))
-        (self.root / "llama").mkdir()
-        (self.root / "llama/llama-server").touch()
+        (self.root / "llama-b13837").mkdir()
+        (self.root / "llama-b13837/llama-server").touch()
         self.weights = self.root / "models"
         self.weights.mkdir()
         self.ipc = self.root / "ipc"
         self.ipc.mkdir()
-        for name in (*models.QWEN_SHARDS, models.MODELS["kimi"][1], models.BGE):
+        for name in (*models.QWEN_SHARDS, models.MODELS["nemochonk"][1], models.BGE):
             (self.weights / name).touch()
 
     def test_inference_mounts_only_selected_weights_and_private_socket_directory(self):
-        for names in [models.QWEN_SHARDS, (models.MODELS["kimi"][1],), (models.BGE,)]:
+        for names in [models.QWEN_SHARDS, (models.MODELS["nemochonk"][1],), (models.BGE,)]:
             with self.subTest(names=names):
                 args = models.server_command(names[0], [], self.ipc)
                 self.assertEqual(args[0], "/usr/bin/bwrap")
@@ -47,6 +47,20 @@ class SandboxTest(unittest.TestCase):
                         self.assertEqual(args[args.index(file) - 1], "--ro-bind")
                     else:
                         self.assertNotIn(file, args)
+
+    def test_default_context_and_runtime_with_an_existing_install(self):
+        (self.root / "llama").mkdir()
+        (self.root / "llama/llama-server").touch()
+        for model in ("qwen", "nemochonk"):
+            with self.subTest(model=model), patch.object(models, "server") as start:
+                with models.language_model(model):
+                    pass
+                filename, flags = start.call_args.args
+                self.assertEqual(flags[flags.index("-c") + 1], "262144")
+                self.assertIn(self.root / "llama-b13837", models.server_command(filename, flags, self.ipc))
+                if model == "nemochonk":
+                    self.assertEqual(flags[flags.index("--reasoning-budget") + 1], "0")
+        self.assertIn(self.root / "llama", models.server_command(models.BGE, [], self.ipc))
 
     def test_missing_second_shard_or_symlink_never_starts_inference(self):
         first, second = models.QWEN_SHARDS

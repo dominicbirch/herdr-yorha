@@ -10,12 +10,12 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from browser import attach, browser, open_here, outside, preview, show, state_page, terminal_browser
 from host_mcp import choose_servers, server_catalog
-from harness import DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT, available, opencode, pi
+from harness import available, opencode, pi
 from cleanup import cleanup
 import companion
 from knowledge import local_voice
 from memory import memory, project, setup
-from models import MODELS, REASONING_TOKENS, complete
+from models import DEFAULT_CONTEXT, MODELS, REASONING_TOKENS, complete
 from remote import REMOTE, remote
 
 
@@ -132,8 +132,8 @@ def main():
         if name == "pi":
             agent.add_argument("--edit", action="store_true")
         agent.add_argument("--mcp", action="append", help="Include a configured host MCP server for this session")
-        agent.add_argument("--context", type=int, choices=(DEFAULT_CONTEXT, QWEN_EXTENDED_CONTEXT),
-                           default=DEFAULT_CONTEXT, help="Context tokens (32K for Qwen)")
+        agent.add_argument("--context", type=int, choices=(16384, 32768, DEFAULT_CONTEXT),
+                           default=DEFAULT_CONTEXT, help="256K by default, Qwen also supports 16K or 32K")
         agent.add_argument("--events", action="store_true", help="Show tool and response events for a task")
     for name in ["ask", "chat"]:
         cmd = commands.add_parser(name, parents=[local])
@@ -145,11 +145,11 @@ def main():
     mem.add_argument("action", choices=["setup", "save", "recall", "list", "forget"])
     mem.add_argument("text", nargs="?", default="")
     args = parser.parse_args()
-    if getattr(args, "model", None) == "kimi" and args.reasoning != "off":
-        parser.error("Kimi Linear does not support a reasoning switch.")
+    if getattr(args, "model", None) == "nemochonk" and args.reasoning != "off":
+        parser.error("NemoChonk does not support a reasoning switch.")
     if args.command in ("pi", "opencode"):
-        if args.context == QWEN_EXTENDED_CONTEXT and args.model != "qwen":
-            parser.error("The 32K context option requires Qwen.")
+        if args.model == "nemochonk" and args.context != DEFAULT_CONTEXT:
+            parser.error("NemoChonk uses a 256K context.")
         if not args.events:
             agent_status(args.command, "idle")
         try:

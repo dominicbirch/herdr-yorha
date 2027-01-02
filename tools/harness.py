@@ -8,17 +8,15 @@ import tempfile
 from host_mcp import host_servers
 from knowledge import configure, resources
 from memory import memory
-from models import DATA, MODELS, REASONING_TOKENS, REPLY_TOKENS, language_model
+from models import DATA, DEFAULT_CONTEXT, MODELS, REASONING_TOKENS, REPLY_TOKENS, language_model
 from sandbox import sandbox
 
-DEFAULT_CONTEXT = 16384
-QWEN_EXTENDED_CONTEXT = 32768
 OPENCODE = Path("/usr/bin/evil-opencode")
 ENDPOINT = "http://127.0.0.1:8701/v1"
 
 
 def available():
-    if not os.access(DATA / "llama/llama-server", os.X_OK):
+    if not os.access(DATA / "llama-b13837/llama-server", os.X_OK):
         return []
     binaries = {"pi": DATA / "pi/node_modules/.bin/pi", "opencode": OPENCODE}
     return [key for key, path in binaries.items() if path.is_file() and os.access(path, os.X_OK)]

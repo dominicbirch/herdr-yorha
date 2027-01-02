@@ -117,22 +117,22 @@ For [Claude Remote Control](https://code.claude.com/docs/en/remote-control), typ
 
 **Local…** runs independently of the cloud agent settings. **My work → Plan locally** passes an issue identifier and title to local chat. The normal Delegate action is unchanged.
 
-* `yorha chat qwen` or `yorha chat kimi` starts local chat. Use `/file PATH` to attach a small text file to the next question. Ask for a fenced HTML block and type `/preview` to open it as a sandboxed visual. Previews stay in the local data directory. Use `/reset` to clear the conversation.
-* `yorha ask qwen "task"` or `yorha ask kimi < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Shorter is better with the 8,192-token context. These are small quantisations of Qwen4 35B-A3B and Kimi Linear 48B Instruct. Check the results.
-* `yorha pi kimi` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a default 16,384-token context (select **Qwen4 · 32K** or pass `--context 32768` to Pi or Evil OpenCode for a larger Qwen session), isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Personal skills are available through the shared `installed-skills` guide. Files in the selected directory remain readable, so choose it carefully.
+* `yorha chat qwen` or `yorha chat nemochonk` starts local chat. Use `/file PATH` to attach a small text file to the next question. Ask for a fenced HTML block and type `/preview` to open it as a sandboxed visual. Previews stay in the local data directory. Use `/reset` to clear the conversation.
+* `yorha ask qwen "task"` or `yorha ask nemochonk < task.txt` delegates a one-shot text task. Input is capped at 12,000 characters. Both models default to 262,144 tokens across chat, one-shot tasks, Pi and Evil OpenCode. These are small quantisations of Qwen4 35B-A3B and NemoChonk Nano 95B-A7B. Check the results.
+* `yorha pi nemochonk` or `yorha pi qwen "task"` starts [Pi](https://github.com/earendil-works/pi) with a 256K context (for a smaller Qwen session in Pi or Evil OpenCode, pass `--context 16384` or `--context 32768` before the model), isolated networking, a private connection to llama.cpp and read-only access to the current directory. Start in the intended project. `yorha pi --edit qwen "task"` permits writing in a clean, dedicated linked worktree. Pi has no shell tool. Personal skills are available through the shared `installed-skills` guide. Files in the selected directory remain readable, so choose it carefully.
 * YoRHa makes no video. For a clip, ask 2B (`create_media` over MCP, `video:` in Slack).
 * The local harness picker offers three read-only account tools: `codex-apps/linear` (`list_issues`), `codex-apps/slack` (`search_channels`), and `pup/datadog` (`list_monitors`) when their host clients are installed. Select by number or repeat `--mcp` before the model, for example `yorha opencode --mcp codex-apps/linear qwen`. Press Enter for offline-only tools. Discovery works locally. Execution uses the selected signed-in account. OpenCode exposes `host_linear_list_issues`, and Pi exposes `mcp__host_linear__list_issues`. The host selection takes effect at launch.
-* **Evil OpenCode** is optional. When the separately installed `/usr/bin/evil-opencode` and llama.cpp are present, choose **+ → Evil OpenCode · local** or **Ctrl+Shift+7 → Evil OpenCode / Qwen4** or **Kimi**. The local + menu also recognises bundled Pi. Standalone and remote commands keep their own settings. Run `yorha harnesses` to inspect detected local agents.
+* **Evil OpenCode** is optional. When the separately installed `/usr/bin/evil-opencode` and llama.cpp are present, choose **+ → Evil OpenCode · local** or **Ctrl+Shift+7 → Evil OpenCode / Qwen4** or **NemoChonk**. The local + menu also recognises bundled Pi. Standalone and remote commands keep their own settings. Run `yorha harnesses` to inspect detected local agents.
 
-Use `yorha opencode qwen` for an interactive session, or `yorha opencode kimi "Read project/price.js and name the exported function"` for one task. Start in a trusted project. It appears read-only as `project/` beneath a clean working directory so the fork cannot automatically load project plugins or provider settings at startup. Files under that folder can be read, including secrets. Use a narrow folder. The wrapper starts with an empty home, exposes the selected local provider, disables sharing and keeps the UI server and model bridge inside a private network namespace. Type `/exit` to close it. Session history is temporary.
+Use `yorha opencode qwen` for an interactive session, or `yorha opencode nemochonk "Read project/price.js and name the exported function"` for one task. Start in a trusted project. It appears read-only as `project/` beneath a clean working directory so the fork cannot automatically load project plugins or provider settings at startup. Files under that folder can be read, including secrets. Use a narrow folder. The wrapper starts with an empty home, exposes the selected local provider, disables sharing and keeps the UI server and model bridge inside a private network namespace. Type `/exit` to close it. Session history is temporary.
 
 The local tools share one GPU lock. Exit the coding agent to free the GPU. Chat and one-shot tasks release it after each answer. The model runtime uses local GGUF files and private Unix sockets. There is no paid API fallback.
 
 ### Thinking and the optional 2B companion
 
-Press **R** in Local, Pi, Evil OpenCode or Plan locally to cycle through the Qwen settings for this launch. High allows 4,096 thinking tokens and low allows 1,024. Both leave space for the answer. The original default is off. Kimi Linear uses its own template and has no thinking switch.
+Press **R** in Local, Pi, Evil OpenCode or Plan locally to cycle through the Qwen settings for this launch. High allows 4,096 thinking tokens and low allows 1,024. Both leave space for the answer. The original default is off. NemoChonk uses its own template and has no thinking switch.
 
-Use `yorha ask --reasoning high --no-memory qwen < task.txt` for an isolated question without local notes. Chat, Pi and Evil OpenCode take the same reasoning option. Qwen text requests with thinking use a 16K context. Existing GPU locking and Bubblewrap boundaries apply.
+Use `yorha ask --reasoning high --no-memory qwen < task.txt` for an isolated question without local notes. Chat, Pi and Evil OpenCode take the same reasoning option. Existing GPU locking and Bubblewrap boundaries apply.
 
 On the work profile, add `--companion /absolute/path/to/2b` to the preview and install arguments to register a reviewed, owner-controlled launcher. The installer records its path and SHA-256. Re-register after changing the launcher, or pass `--remove-companion` to forget it. The personal profile drops the setting. A missing or changed launcher is hidden on the next menu refresh.
 
@@ -144,7 +144,7 @@ Use the YoRHa launchers. Direct invocations of other programs have their own set
 
 | Process | Access granted by YoRHa |
 | --- | --- |
-| Qwen4 and Kimi through llama.cpp | Read-only runtime and selected weights, NVIDIA compute devices and a temporary socket directory. The model receives prompt text, tool results and any recalled notes. No checkout mount. |
+| Qwen4 and NemoChonk through llama.cpp | Read-only runtime and selected weights, NVIDIA compute devices and a temporary socket directory. The model receives prompt text, tool results and any recalled notes. No checkout mount. |
 | BGE embeddings | The CPU runtime, BGE weights and a private socket directory. No GPU devices. The host wrapper handles database access. |
 | Pi and Evil OpenCode | Selected project, local model socket, skill guides and sockets for explicitly selected host MCP servers. Project access is read-only except for explicit Pi `--edit` in a clean linked worktree. Choose a narrow project. Files within it may contain secrets. |
 
@@ -239,7 +239,9 @@ The local artwork, machine-specific `local.js`, desktop state, generated SDK dec
 
 ### Local tools setup
 
-For the local runtime use x86-64 Linux, a compatible NVIDIA driver for CUDA 12.8, around 45 GB of free disk, Node 22+, npm, Bubblewrap with user namespaces, a local Docker daemon, curl, tar and sha256sum. The pinned downloads include the [Qwen4 weights](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), [Kimi Linear weights](https://huggingface.co/bartowski/moonshotai_Kimi-Linear-48B-A3B-Instruct-GGUF), [BGE](https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf), llama.cpp, Pi and the terminal browser. The setup disables telemetry and update checks for this browser profile. Revisit pinned versions periodically.
+When upgrading, rerun `bash local-runtime.sh` to install llama.cpp b13837 and the NemoChonk IQ2_XXS weights. Existing Qwen weights are reused. The installer leaves old model files untouched.
+
+For the local runtime use x86-64 Linux, a compatible NVIDIA driver for CUDA 12.8, around 60 GiB of free disk, Node 22+, npm, Bubblewrap with user namespaces, a local Docker daemon, curl, tar and sha256sum. The pinned downloads include the [Qwen4 weights](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF), [NemoChonk weights](https://huggingface.co/ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF), [BGE](https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf), llama.cpp, Pi and the terminal browser. The setup disables telemetry and update checks for this browser profile. Revisit pinned versions periodically.
 
 ```sh
 bash local-runtime.sh

@@ -74,8 +74,9 @@ def inventory(home, folder, duel):
     commands("models", "nvidia-smi", "node", "npm")
     for feature in ("models", "memory"):
         check(feature, executable(Path("/usr/bin/bwrap")), "provide Bubblewrap with user namespaces")
-    check("models", executable(data / "llama/llama-server"), "install the bundled llama.cpp runtime")
-    for model in [*QWEN_SHARDS, MODELS["kimi"][1]]:
+    runtime = executable(data / "llama-b13837/llama-server")
+    check("models", runtime, "install the bundled llama.cpp runtime")
+    for model in [*QWEN_SHARDS, MODELS["nemochonk"][1]]:
         check("models", (data / "models" / model).is_file(), "missing " + model)
     for agent in ("pi", "opencode"):
         for name in ("node", "bwrap", "rg"):
@@ -84,7 +85,7 @@ def inventory(home, folder, duel):
     check("opencode", executable(Path("/usr/bin/evil-opencode")), "optional fork requires /usr/bin/evil-opencode")
     commands("memory", "docker")
     check("memory", Path("/var/run/docker.sock").is_socket(), "check the local Docker socket")
-    check("memory", executable(data / "llama/llama-server") and (data / "models" / BGE).is_file(),
+    check("memory", (runtime or executable(data / "llama/llama-server")) and (data / "models" / BGE).is_file(),
           "install the runtime and BGE embedding weights")
     commands("phone", "tailscale")
     return checks

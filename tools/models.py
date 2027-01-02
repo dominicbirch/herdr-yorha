@@ -16,9 +16,10 @@ else:
     from sandbox import sandbox
 
 DATA = Path.home() / ".local/share/herdr-yorha"
+DEFAULT_CONTEXT = 262144
 MODELS = {
     "qwen": ("Qwen4 35B-A3B", "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"),
-    "kimi": ("Kimi Linear 48B", "moonshotai_Kimi-Linear-48B-A3B-Instruct-IQ2_M.gguf"),
+    "nemochonk": ("NemoChonk Nano 95B", "NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XXS.gguf"),
 }
 REASONING_TOKENS = {"off": 0, "low": 1024, "high": 4096}
 REPLY_TOKENS = 1536
@@ -50,8 +51,10 @@ def request(path, endpoint, body):
 
 
 def server_command(model, options, directory):
-    runtime = DATA / "llama"
-    if model not in (QWEN_SHARDS[0], MODELS["kimi"][1], BGE):
+    runtime = DATA / "llama-b13837"
+    if model == BGE and (DATA / "llama/llama-server").is_file():
+        runtime = DATA / "llama"
+    if model not in (QWEN_SHARDS[0], MODELS["nemochonk"][1], BGE):
         raise ValueError("Unknown local model.")
     if runtime.is_symlink() or not (runtime / "llama-server").is_file():
         raise ValueError("Missing local runtime or model: " + model)
@@ -128,12 +131,16 @@ def embed(text):
 
 
 @contextmanager
-def language_model(model, context=8192, reasoning="off"):
+def language_model(model, context=DEFAULT_CONTEXT, reasoning="off"):
     title, filename = MODELS[model]
     if reasoning not in REASONING_TOKENS or (reasoning != "off" and model != "qwen"):
-        raise ValueError("Choose off, low or high for Qwen. Kimi Linear supports off only.")
+        raise ValueError("Choose off, low or high for Qwen. NemoChonk supports off only.")
     options = ["--lazy-mode", "on", "--fit-target", "1536", "-c", str(context), "-b", "512", "-ub", "256"]
-    if reasoning == "off":
+    if model == "nemochonk":
+        options += ["--moe-cache-fit", "--load-mode", "mmap", "--moe-cache-host-mib", "10240",
+                    "--ctx-checkpoints", "32", "--checkpoint-min-step", "1024",
+                    "--reasoning", "on", "--reasoning-budget", "0", "--reasoning-effort", "low"]
+    elif reasoning == "off":
         options += ["--reasoning", "off"]
     else:
         options += ["--reasoning", "on", "--reasoning-effort", reasoning, "--reasoning-format", "deepseek",
@@ -145,7 +152,7 @@ def language_model(model, context=8192, reasoning="off"):
 
 
 def complete(model, messages, tokens=REPLY_TOKENS, *, reasoning="off"):
-    with language_model(model, 8192 if reasoning == "off" else 16384, reasoning) as path:
+    with language_model(model, reasoning=reasoning) as path:
         result = request(path, "/v1/chat/completions", {"messages": messages, "model": "local",
                                                        "temperature": 0.3, "max_tokens": tokens + REASONING_TOKENS[reasoning]})
     answer = result["choices"][0]["message"]["content"]

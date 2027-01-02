@@ -36,15 +36,15 @@ if [[ ${1:-} == --browser-only ]]; then
     exit 0
 fi
 
-if [[ ! -d llama ]]; then
-    base=https://github.com/ggml-org/llama.cpp/releases/download/b13435
-    download "$base/llama-b13435-bin-ubuntu-cuda-12.8-x64.tar.gz" "$stage/llama.tgz" 1d675766960981da835b23a5ef0031a2d86992b3782572a0123f34157f18ac52
-    download "$base/cudart-llama-b13435-bin-ubuntu-cuda-12.8-x64.tar.gz" "$stage/cuda.tgz" 9c1068ed3402dffdea1e91656ca65b4f4d7be9360702275b5cba1a6337479eea
+if [[ ! -d llama-b13837 ]]; then
+    base=https://github.com/ggml-org/llama.cpp/releases/download/b13837
+    download "$base/llama-b13837-bin-ubuntu-cuda-12.8-x64.tar.gz" "$stage/llama.tgz" 072fcc59cd49a4e43a063fae9c709084b88cae9310e355d640eaeda9e4ed5cd7
+    download "$base/cudart-llama-b13837-bin-ubuntu-cuda-12.8-x64.tar.gz" "$stage/cuda.tgz" a8c0d339846be9476e285c86c0d0bc08b8f6cec76313d5eaaf4e1e5c061bab2a
     mkdir "$stage/llama"
     for file in llama cuda; do
         tar -xzf "$stage/$file.tgz" --strip-components 1 -C "$stage/llama"
     done
-    mv -T "$stage/llama" llama
+    mv -T "$stage/llama" llama-b13837
 fi
 
 if [[ ! -x pi/node_modules/.bin/pi ]]; then
@@ -57,4 +57,4 @@ weights CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b7
 qwen=unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XS
 weights "$qwen" Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf 790e2aa968be66f52fd0a0c0d34d41f7f4c1695e63bdb6e72212027076a2b155
 weights "$qwen" Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
-weights bartowski/moonshotai_Kimi-Linear-48B-A3B-Instruct-GGUF/resolve/228dbe476e5a02091624a19068f4c962caa8a1c5 moonshotai_Kimi-Linear-48B-A3B-Instruct-IQ2_M.gguf ed167ea22d1900b78ea0a23a59b31369c3829d7c5ace916e671a6eb665c4021a
+weights ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF/resolve/e91443894077fb5c48c426c242fe05e277bf9137 NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ2_XXS.gguf b989bc6f1353aae89e4678e8c46031fb3d699c4a245674e8d875a4c1f46b7906
